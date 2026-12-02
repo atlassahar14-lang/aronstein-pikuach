@@ -7992,11 +7992,11 @@ function pdfSmartChunk(canvas,srcCtx,y0,pageChunkPx){
   }catch(e){/* tainted canvas: hard cut */}
   return maxChunk;
 }
-async function buildPdfFromElement(el,embedKw){
+async function buildPdfFromElement(el,embedKw,opt){
   if(document.fonts&&document.fonts.ready)await document.fonts.ready;
   await new Promise(function(r){setTimeout(r,150);});
   var libs=await loadJsPdfLib();
-  var canvas=await libs.html2canvas(el,{scale:pdfSafeScale(el),useCORS:true,backgroundColor:'#ffffff',logging:false,onclone:srStripEmptyPhotosInClone,
+  var canvas=await libs.html2canvas(el,{scale:(opt&&opt.scale)||pdfSafeScale(el),useCORS:true,backgroundColor:'#ffffff',logging:false,onclone:srStripEmptyPhotosInClone,
     windowWidth:1024,windowHeight:Math.max(window.innerHeight||0,(el.scrollHeight||0)+200,1400)});
   var doc=new libs.jsPDF({orientation:'p',unit:'mm',format:'a4',compress:true});
   var margin=10,pageW=210,pageH=297,imgW=pageW-margin*2,pxPerMm=canvas.width/imgW,pageChunkPx=Math.floor((pageH-margin*2)*pxPerMm),sY=0,pageNum=0;
@@ -8008,13 +8008,13 @@ async function buildPdfFromElement(el,embedKw){
     var ctx=pc.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,pc.width,pc.height);
     ctx.drawImage(canvas,0,sY,canvas.width,chunkPx,0,0,canvas.width,chunkPx);
     if(pageNum>0)doc.addPage();
-    doc.addImage(pc.toDataURL('image/jpeg',0.92),'JPEG',margin,margin,imgW,chunkPx/pxPerMm);
+    doc.addImage(pc.toDataURL('image/jpeg',(opt&&opt.q)||0.92),'JPEG',margin,margin,imgW,chunkPx/pxPerMm);
     sY+=chunkPx;pageNum++;
   }
   if(embedKw){try{doc.setProperties({keywords:embedKw});}catch(e){}}
   return doc;
 }
-async function rasterizeElementToPdfBlob(el,embedKw){ var d=await buildPdfFromElement(el,embedKw); return d.output('blob'); }
+async function rasterizeElementToPdfBlob(el,embedKw,opt){ var d=await buildPdfFromElement(el,embedKw,opt); return d.output('blob'); }
 // Delivers a generated PDF blob reliably. After the async render the click's
 // user-activation may have expired, so a programmatic download can be silently
 // blocked — we therefore ALSO show a modal with a direct download button the
@@ -8412,7 +8412,7 @@ async function wsrSaveToProject(){
   if(!hu.ok){showToast('שמירת הדוח נכשלה: '+hu.error,'error');return;}
   var url='#',path='';var d=wsrFrame().contentDocument;
   var unprune=function(){d.body.classList.remove('capturing');d.querySelectorAll('.is-empty').forEach(function(e){e.classList.remove('is-empty');});};
-  try{if(w.__wk.prune)w.__wk.prune();d.body.classList.add('capturing');var blob=await rasterizeElementToPdfBlob(d.querySelector('.paper'));unprune();var up=await uploadMediaFile('documents/'+proj.id+'/'+docId,new File([blob],base+'.pdf',{type:'application/pdf'}));if(up.ok){url=up.data.url;path=up.data.path;}}catch(e){unprune();console.warn('wsr pdf',e);}
+  try{if(w.__wk.prune)w.__wk.prune();d.body.classList.add('capturing');var pap=d.querySelector('.paper');var blob=await rasterizeElementToPdfBlob(pap,null,{scale:isMobileDevice()?pdfSafeScale(pap):3,q:0.95});unprune();var up=await uploadMediaFile('documents/'+proj.id+'/'+docId,new File([blob],base+'.pdf',{type:'application/pdf'}));if(up.ok){url=up.data.url;path=up.data.path;}}catch(e){unprune();console.warn('wsr pdf',e);}
   if(!proj.documents)proj.documents=[];
   var ex=isEdit?proj.documents.find(function(x){return x.id===docId;}):null;var isNew=!ex;
   var old=ex?[ex.wsrHtml].concat(url!=='#'?[ex.path]:[]).filter(Boolean):[];
