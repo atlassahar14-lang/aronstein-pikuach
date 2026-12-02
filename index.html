@@ -1838,6 +1838,7 @@ function renderProjectDocsTabHtml(p){
             '<a href="'+escHtml(d.url)+'" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" download="'+escHtml(d.name)+'">'+ic('download')+'</a>':'')+
             (isData?'<a href="'+escHtml(d.url)+'" download="'+escHtml(d.name)+'" class="btn btn-outline btn-sm">'+ic('download')+'</a>':'')+
             (d.weeklyData?'<button class="btn btn-outline btn-sm admin-only-action" onclick="editWeeklyReport(\''+p.id+'\',\''+d.id+'\')">'+ic('pencil')+' ערוך</button>':'')+
+            (d.wsrHtmlUrl?'<button class="btn btn-outline btn-sm admin-only-action" onclick="wsrOpenDoc(\''+p.id+'\',\''+d.id+'\')">'+ic('pencil')+' ערוך</button>':'')+
             (d.srData?'<button class="btn btn-outline btn-sm admin-only-action" onclick="editSupervisionReport(\''+p.id+'\',\''+d.id+'\')">'+ic('pencil')+' ערוך</button>':'')+
             '<button class="btn btn-danger btn-sm admin-only-action" onclick="deleteDoc(\''+d.id+'\')">'+ic('trash-2')+'</button>'+
             '</div></div>';
@@ -7462,6 +7463,7 @@ function renderSidebar(){
       '<div class="nav-item '+(currentView==='budget-builder'?'active':'')+'" onclick="showView(\'budget-builder\')"><span class="nav-icon">'+ic('calculator')+'</span> בניית תקציב</div>'+
       '<div class="nav-item '+(currentView==='weekly-form'?'active':'')+'" onclick="showView(\'weekly-form\')"><span class="nav-icon">'+ic('calendar-check')+'</span> טופס שבועי</div>'+
       '<div class="nav-item '+(currentView==='supervision-report'?'active':'')+'" onclick="showView(\'supervision-report\')"><span class="nav-icon">'+ic('clipboard-check')+'</span> דוח פיקוח</div>'+
+      '<div class="nav-item '+(currentView==='weekly-supervision'?'active':'')+'" onclick="showView(\'weekly-supervision\')"><span class="nav-icon">'+ic('calendar-days')+'</span> דוח פיקוח שבועי</div>'+
       '<div class="nav-section-title">מערכת</div>'+
       '<div class="nav-item '+(currentView==='clients'?'active':'')+'" onclick="showView(\'clients\')"><span class="nav-icon">'+ic('users')+'</span> לקוחות</div>'+
       '<div class="nav-item '+(currentView==='subcontractors'?'active':'')+'" onclick="showView(\'subcontractors\')"><span class="nav-icon">'+ic('hard-hat')+'</span> קבלני משנה</div>'+
@@ -7484,7 +7486,7 @@ function renderSidebar(){
 }
 
 var TAB_LABELS={overview:'סקירה',plan:'תקציב וזמנים','approved-budget':'התקציב',advisor:'יועץ הפרויקט',suppliers:'ספקים',timeline:'לוח זמנים',budget:'מעקב תשלומים','budget-builder':'בניית תקציב','budget-analysis':'ניתוח כספי',financial:'דוח פיננסי',docs:'מסמכים',gallery:'גלריה','finish-selections':'בחירות גמרים','price-comparisons':'השוואת מחירים',punch:'ליקויים','daily-log':'יומן עבודה',updates:'עדכונים',messages:'שאלות'};
-var MOBILE_VIEW_TITLES={dashboard:'דשבורד',projects:'פרויקטים',milestones:'אבני דרך','budget-builder':'בניית תקציב','weekly-form':'טופס שבועי','supervision-report':'דוח פיקוח',clients:'לקוחות',subcontractors:'קבלני משנה','activity-log':'לוג פעולות',settings:'הגדרות',project:'הפרויקט שלי'};
+var MOBILE_VIEW_TITLES={dashboard:'דשבורד',projects:'פרויקטים',milestones:'אבני דרך','budget-builder':'בניית תקציב','weekly-form':'טופס שבועי','supervision-report':'דוח פיקוח','weekly-supervision':'דוח פיקוח שבועי',clients:'לקוחות',subcontractors:'קבלני משנה','activity-log':'לוג פעולות',settings:'הגדרות',project:'הפרויקט שלי'};
 function updateMobileHeaderTitle(text){
   var el=document.getElementById('mobile-header-title');
   if(el)el.textContent=text||'ארונשטיין פיקוח וניהול';
@@ -8356,6 +8358,73 @@ function srDocHtml(){
   '<div class="sr-photos">'+srPhotosHtml()+'</div>'+
   '<div class="sr-foot">ארונשטיין — ניהול ופיקוח בנייה · 052-5999897 · 052-6471756</div>';
 }
+// ---- Weekly supervision report (דוח פיקוח שבועי): editable template in an iframe, saved per project as HTML (editable) + PDF ----
+var wsrState={docId:null,projectId:''},wsrPending=null;
+window.__wkOnNewWeek=function(){wsrState.docId=null;showToast('דוח לשבוע חדש — בשמירה יישמר כדוח נפרד, הקודם נשאר');};
+function wsrFrame(){return document.getElementById('wsr-frame');}
+function wsrWin(){var f=wsrFrame();return f&&f.contentWindow;}
+function wsrDirty(){try{var w=wsrWin();return !!(w&&w.__wk&&w.__wk.isDirty());}catch(e){return false;}}
+async function wsrLoadHtml(html){var f=wsrFrame();if(!f)return;
+  if(!html){try{var r=await fetch('weekly-report.html',{cache:'no-cache'});html=await r.text();}catch(e){showToast('לא ניתן לטעון את התבנית','error');return;}}
+  f.onload=function(){try{var d=f.contentDocument;var fit=function(){f.style.height=(d.documentElement.scrollHeight+12)+'px';};fit();var RO=f.contentWindow.ResizeObserver||ResizeObserver;new RO(fit).observe(d.body);}catch(e){}};
+  f.srcdoc=html;}
+function wsrDocsOf(proj){return ((proj&&proj.documents)||[]).filter(function(d){return d.wsrHtmlUrl;});}
+function wsrRenderList(){var box=document.getElementById('wsr-list');if(!box)return;var sel=document.getElementById('wsr-project');var pid=sel?sel.value:'';
+  if(!pid){box.innerHTML='';return;}
+  var proj=(getData().projects||[]).find(function(p){return p.id===pid;});var docs=wsrDocsOf(proj);
+  box.innerHTML=docs.length?('<div class="wsr-list-t">דוחות שבועיים שמורים בפרויקט:</div>'+docs.slice().reverse().map(function(d){return '<div class="wsr-li'+(d.id===wsrState.docId?' on':'')+'"><span>'+escHtml(String(d.name||'').replace(/\.pdf$/,''))+'</span><button class="btn btn-outline btn-sm" style="width:auto" onclick="wsrOpenDoc(\''+pid+'\',\''+d.id+'\')">'+ic('pencil')+' פתח לעריכה</button>'+(d.url&&d.url!=='#'?'<a class="btn btn-outline btn-sm" style="width:auto" target="_blank" rel="noopener" href="'+escHtml(d.url)+'">PDF</a>':'')+'</div>';}).join('')):'<div class="wsr-list-t">אין עדיין דוחות שבועיים בפרויקט הזה.</div>';
+  refreshIcons(box);}
+function wsrPickProject(){var sel=document.getElementById('wsr-project');var v=sel?sel.value:'';if(v!==wsrState.projectId)wsrState.docId=null;wsrState.projectId=v;wsrRenderList();}
+function renderWeeklySupervision(el){
+  var projs=(getData().projects||[]);
+  var projOpts='<option value="">— בחר פרויקט —</option>'+projs.map(function(p){return '<option value="'+escHtml(p.id)+'">'+escHtml(p.name||p.clientName||'')+'</option>';}).join('');
+  el.innerHTML='<style>.wsr-bar{background:#fff;border:1px solid var(--border,#dde3ea);border-radius:12px;padding:12px 14px;margin-bottom:12px}.wsr-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.wsr-row select{min-width:220px;width:auto}.wsr-list-t{font-size:13px;font-weight:700;color:#5b6577;margin:10px 0 6px}.wsr-li{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;font-size:14px;flex-wrap:wrap}.wsr-li span{flex:1}.wsr-li.on{background:#fff6d6}#wsr-frame{width:100%;border:0;min-height:900px;display:block;background:#e9edf3;border-radius:12px}</style>'+
+    '<div class="page-header flex-between responsive-stack"><div><h1>'+ic('calendar-days')+' דוח פיקוח שבועי</h1><p>דוח אחד לשבוע עם כל הביקורים. שמירה לפרויקט נכנסת למסמכים תחת "דוח פיקוח" (PDF ללקוח + עותק לעריכה)</p></div>'+
+    '<div class="flex-gap"><button class="btn" style="background:var(--accent);color:#3a2600;width:auto" onclick="wsrSaveToProject()">'+ic('save')+' שמור לפרויקט</button>'+
+    '<button class="btn btn-outline" style="width:auto" onclick="wsrNewBlank()">'+ic('file-plus')+' דוח ריק</button>'+
+    '<button class="btn btn-outline" style="width:auto" onclick="document.getElementById(\'wsr-import\').click()">'+ic('upload')+' פתח דוח מקובץ</button>'+
+    '<input type="file" id="wsr-import" accept=".html,.htm" style="display:none" onchange="wsrImportFile(this)"></div></div>'+
+    '<div class="wsr-bar"><div class="wsr-row"><label>'+ic('link')+' פרויקט:</label><select id="wsr-project" onchange="wsrPickProject()">'+projOpts+'</select></div><div id="wsr-list"></div></div>'+
+    '<iframe id="wsr-frame" title="דוח פיקוח שבועי"></iframe>';
+  refreshIcons(el);
+  var sel=document.getElementById('wsr-project');
+  var p=wsrPending;wsrPending=null;
+  if(p){wsrState={docId:p.docId,projectId:p.projectId};wsrLoadHtml(p.html);}else{wsrState.docId=null;wsrLoadHtml(null);}
+  if(wsrState.projectId)sel.value=wsrState.projectId;
+  wsrRenderList();
+}
+function wsrNewBlank(){if(wsrDirty()&&!confirm('יש שינויים שלא נשמרו. לפתוח דוח ריק בכל זאת?'))return;wsrState.docId=null;wsrLoadHtml(null);wsrRenderList();}
+function wsrImportFile(input){var f=input.files&&input.files[0];input.value='';if(!f)return;var rd=new FileReader();rd.onload=function(){var html=String(rd.result||'');if(html.indexOf('__wk')<0||html.indexOf('class="paper"')<0){showToast('הקובץ אינו דוח פיקוח שבועי','error');return;}wsrState.docId=null;wsrLoadHtml(html);wsrRenderList();showToast('הדוח נטען — בחר פרויקט ולחץ "שמור לפרויקט"');};rd.readAsText(f,'utf-8');}
+async function wsrOpenDoc(pid,docId){var proj=(getData().projects||[]).find(function(p){return p.id===pid;});var d=proj&&(proj.documents||[]).find(function(x){return x.id===docId;});if(!d||!d.wsrHtmlUrl){showToast('הדוח לא נמצא','error');return;}
+  if(currentView==='weekly-supervision'&&wsrDirty()&&!confirm('יש שינויים שלא נשמרו. לפתוח דוח אחר?'))return;
+  showToast('טוען דוח...');var html;try{var r=await fetch(d.wsrHtmlUrl,{cache:'no-cache'});if(!r.ok)throw new Error(r.status);html=await r.text();}catch(e){showToast('טעינת הדוח נכשלה','error');return;}
+  wsrPending={html:html,docId:docId,projectId:pid};showView('weekly-supervision');}
+async function wsrSaveToProject(){
+  var sel=document.getElementById('wsr-project');var pid=sel?sel.value:'';if(!pid){showToast('בחר פרויקט לשמירה','error');return;}
+  var data=getData();var proj=(data.projects||[]).find(function(p){return p.id===pid;});if(!proj){showToast('הפרויקט לא נמצא','error');return;}
+  var w=wsrWin();if(!w||!w.__wk){showToast('הדוח עוד נטען','error');return;}
+  showToast('שומר דוח שבועי...');
+  var period=(w.__wk.val('תקופת הדוח')||new Date().toLocaleDateString('he-IL')).trim();
+  var base=('דוח פיקוח שבועי - '+period).replace(/[\\\/:*?"<>|]+/g,'-');
+  var isEdit=!!(wsrState.docId&&wsrState.projectId===pid);var docId=isEdit?wsrState.docId:('d'+Date.now());
+  var html=w.__wk.serialize();
+  var hu=await uploadMediaFile('documents/'+proj.id+'/'+docId,new File([html],'weekly-report.html',{type:'text/html'}));
+  if(!hu.ok){showToast('שמירת הדוח נכשלה: '+hu.error,'error');return;}
+  var url='#',path='';var d=wsrFrame().contentDocument;
+  try{d.body.classList.add('capturing');var blob=await rasterizeElementToPdfBlob(d.querySelector('.paper'));d.body.classList.remove('capturing');var up=await uploadMediaFile('documents/'+proj.id+'/'+docId,new File([blob],base+'.pdf',{type:'application/pdf'}));if(up.ok){url=up.data.url;path=up.data.path;}}catch(e){d.body.classList.remove('capturing');console.warn('wsr pdf',e);}
+  if(!proj.documents)proj.documents=[];
+  var ex=isEdit?proj.documents.find(function(x){return x.id===docId;}):null;var isNew=!ex;
+  var old=ex?[ex.wsrHtml].concat(url!=='#'?[ex.path]:[]).filter(Boolean):[];
+  if(!ex){ex={id:docId,category:'דוח פיקוח'};proj.documents.push(ex);}
+  ex.name=base+'.pdf';ex.date=period;ex.wsrHtml=hu.data.path;ex.wsrHtmlUrl=hu.data.url;
+  if(url!=='#'){ex.url=url;ex.path=path;ex.type='application/pdf';}else if(!ex.url){ex.url='#';}
+  logActivity('שמירת דוח פיקוח שבועי','פרויקט: '+proj.name);
+  if(!await saveData(data)){if(isNew){var i=proj.documents.indexOf(ex);if(i>=0)proj.documents.splice(i,1);}showToast('שגיאה בשמירה','error');return;}
+  if(old.length){try{await supabase.storage.from(STORAGE_BUCKET).remove(old);}catch(e){}}
+  wsrState={docId:docId,projectId:pid};try{w.__wk.clean();}catch(e){}
+  wsrRenderList();
+  showToast(url==='#'?'✓ נשמר לפרויקט (ה-PDF לא נוצר — נסה לשמור שוב)':'✓ נשמר לפרויקט '+proj.name+' תחת "דוח פיקוח"');
+}
 function renderSupervisionReport(el){
   var projs=(getData().projects||[]);
   var projOpts='<option value="">— בחר פרויקט —</option>'+projs.map(function(p){return '<option value="'+escHtml(p.id)+'">'+escHtml(p.name||p.clientName||'')+'</option>';}).join('');
@@ -8431,6 +8500,7 @@ function showView(view,pid){
   else if(view==='settings')renderSettings(el);
   else if(view==='weekly-form')renderWeeklyForm(el);
   else if(view==='supervision-report')renderSupervisionReport(el);
+  else if(view==='weekly-supervision')renderWeeklySupervision(el);
   if(view!=='project'){
     updateWhatsAppFab(false);
     resetMobileTabMenu();
@@ -10729,7 +10799,7 @@ document.getElementById('price-offer-pdf').addEventListener('change',function(){
 document.getElementById('punch-photo').addEventListener('change',function(){validateUploadInputFile('punch-photo',{allowPdf:false});});
 document.getElementById('gallery-post-files').addEventListener('change',onGalleryPostFilesSelected);
 document.getElementById('budget-excel-file').addEventListener('change',onBudgetExcelFileSelected);
-Object.assign(window,{payVatHint,
+Object.assign(window,{wsrSaveToProject,wsrOpenDoc,wsrImportFile,wsrNewBlank,wsrPickProject,payVatHint,
   doLogin,doLogout,showForgotPassword,showLoginForm,submitForgotPassword,
   saveUser,deleteUser,changeAdminPass,sendAdminResetEmail,resetData,
   showView,switchTab,openModal,closeModal,toggleMobileSidebar,closeMobileSidebar,toggleMobileTabMenu,closeMobileTabMenu,exportProjectOverviewPdf,
