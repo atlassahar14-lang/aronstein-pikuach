@@ -212,7 +212,7 @@
     else if(a==='del-photo'){if(confirm('למחוק את התמונה?')){b.closest('figure').remove();dirty();}}
     else if(a==='del-sec'){if(confirm('למחוק את כל הסעיף?')){b.closest('section').remove();renum();dirty();}}
     else if(a==='add-sec'){var t3=document.createElement('template');t3.innerHTML="<section class=\"sec\"><h2 class=\"s\"><span class=\"n\">0</span><span contenteditable></span><button class=\"sec-del\" data-act=\"del-sec\" title=\"מחק את כל הסעיף\">מחק סעיף</button></h2><ol class=\"spec\"><li><span class=\"txt\" contenteditable data-ph=\"כתוב כאן...\"></span><button class=\"ui-x\" data-act=\"del-li\" title=\"מחק שורה\">×</button></li></ol><button class=\"ui-add\" data-act=\"add-li\">+ שורה</button></section>";var ns=t3.content.firstChild;ns.querySelector('h2 [contenteditable]').setAttribute('data-ph','כותרת הסעיף');b.before(ns);renum();focusEnd(ns.querySelector('h2 [contenteditable]'));dirty();}
-    else if(a==='print'){window.print();}
+    else if(a==='print'){var P=null;try{P=window.parent!==window&&window.parent.wsrDownloadPdf;}catch(e){}if(P)P();else window.print();}
     else if(a==='save'){save();}
     else if(a==='new-week'){newWeek();}
   });
@@ -245,6 +245,7 @@
   function addDirectives(lines,tag){var ol=document.querySelector('ol.spec[data-tagged]');if(!ol||!lines||!lines.length)return false;[].slice.call(ol.children).forEach(function(li){if(blankEl(li.querySelector('.txt')))li.remove();});lines.forEach(function(l){ol.appendChild(mkLi(true,l,tag||''));});dirty();return true;}
   function addPhotos(urls){var grid=document.querySelector('.photos');if(!grid)return false;(urls||[]).forEach(function(u){var tp=document.createElement('template');tp.innerHTML='<figure><img src="'+u+'" alt="" data-act="replace-photo" title="לחץ להחלפת תמונה"><button class="ui-x" data-act="del-photo" title="מחק תמונה">×</button><figcaption><span class="cap" contenteditable data-ph="תיאור התמונה"></span><span class="tag" contenteditable data-ph="תאריך"></span></figcaption></figure>';grid.appendChild(tp.content.firstChild);});dirty();return true;}
   function setMeta(label,v){if(!v)return;[].forEach.call(document.querySelectorAll('.meta .cell'),function(c){var l=c.querySelector('.lbl');var e=c.querySelector('.val');if(l&&e&&l.textContent.trim()===label&&blankEl(e))setTxt(e,v);});}
+  (function(){var pb=document.querySelector('[data-act=print]');if(!pb)return;var inSite=false;try{inSite=!!(window.parent!==window&&window.parent.wsrDownloadPdf);}catch(e){}pb.textContent=inSite?'הורדת PDF':'הדפסה / PDF';})();
   window.__wk={addVisit:addVisitData,addDirectives:addDirectives,addPhotos:addPhotos,setMeta:setMeta,prune:prune,serialize:serialize,val:val,clean:function(){document.body.classList.remove('is-dirty');},isDirty:function(){return document.body.classList.contains('is-dirty');}};
   function save(){
     var html=serialize();
