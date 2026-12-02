@@ -92,6 +92,9 @@
   body.capturing .ui,body.capturing .ui-x,body.capturing .ui-add,body.capturing .hint,body.capturing .sec-del,body.capturing .toolbar,body.capturing table.open .c-x{display:none!important}
   body.capturing [contenteditable]:empty:before{content:none}
   body.capturing{background:#fff;padding:0}
+  body.capturing h2.s,body.capturing .co,body.capturing .rpt-badge,body.capturing .visit-h .t,body.capturing .visit-h .d,body.capturing th,body.capturing .st,body.capturing .tag,body.capturing .status b,body.capturing .meta .lbl{font-weight:700!important;letter-spacing:0!important}
+  body.capturing .is-empty{display:none!important}
+  @media print{.is-empty{display:none!important}}
   body.capturing .paper{box-shadow:none;border-radius:0}
   @media print{
     .ui,.ui-x,.ui-add,.hint,.sec-tools,.sec-del,.toolbar,table.open .c-x{display:none!important}
@@ -171,8 +174,21 @@
   document.addEventListener('input',dirty);
   document.addEventListener('paste',function(e){var t=e.target.closest&&e.target.closest('[contenteditable]');if(!t)return;e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'));});
   function val(lbl){var out='';document.querySelectorAll('.meta .cell').forEach(function(c){if(c.querySelector('.lbl').textContent.trim()===lbl)out=c.querySelector('.val').textContent.trim();});return out;}
-  function serialize(){var a=document.activeElement;if(a&&a.blur)a.blur();document.body.classList.remove('is-dirty','capturing');return '<!doctype html>\n'+document.documentElement.outerHTML;}
-  window.__wk={serialize:serialize,val:val,clean:function(){document.body.classList.remove('is-dirty');},isDirty:function(){return document.body.classList.contains('is-dirty');}};
+  function serialize(){var a=document.activeElement;if(a&&a.blur)a.blur();document.querySelectorAll('.is-empty').forEach(function(e){e.classList.remove('is-empty');});document.body.classList.remove('is-dirty','capturing');return '<!doctype html>\n'+document.documentElement.outerHTML;}
+  function txt(el){return el?el.textContent.replace(/\s+/g,''):'';}
+  function prune(){
+    document.querySelectorAll('.is-empty').forEach(function(e){e.classList.remove('is-empty');});
+    document.querySelectorAll('ol.spec li').forEach(function(l){if(!txt(l.querySelector('.txt')))l.classList.add('is-empty');});
+    document.querySelectorAll('.tag').forEach(function(t){if(!txt(t))t.classList.add('is-empty');});
+    document.querySelectorAll('table.open tbody tr').forEach(function(r){var any=false;r.querySelectorAll('td[contenteditable]').forEach(function(c){if(txt(c))any=true;});if(!any)r.classList.add('is-empty');});
+    document.querySelectorAll('.visit').forEach(function(v){var any=!!v.querySelector('li:not(.is-empty)');v.querySelectorAll('.visit-h [contenteditable]').forEach(function(c){if(txt(c))any=true;});if(!any)v.classList.add('is-empty');});
+    document.querySelectorAll('.visit-h [contenteditable]').forEach(function(c){if(!txt(c))c.classList.add('is-empty');});
+    var st=document.querySelector('.status');if(st&&!txt(st))st.classList.add('is-empty');
+    document.querySelectorAll('section.sec').forEach(function(s){var has=s.querySelector('li:not(.is-empty)')||s.querySelector('tbody tr:not(.is-empty)')||s.querySelector('figure');if(!has)s.classList.add('is-empty');});
+  }
+  window.addEventListener('beforeprint',prune);
+  window.addEventListener('afterprint',function(){document.querySelectorAll('.is-empty').forEach(function(e){e.classList.remove('is-empty');});});
+  window.__wk={prune:prune,serialize:serialize,val:val,clean:function(){document.body.classList.remove('is-dirty');},isDirty:function(){return document.body.classList.contains('is-dirty');}};
   function save(){
     var html=serialize();
     var name=('דוח-שבועי-'+(val('שם הלקוח')||'לקוח')+'-'+(val('תקופת הדוח')||'')).replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,'-').replace(/-+$/,'')+'.html';

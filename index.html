@@ -8411,7 +8411,8 @@ async function wsrSaveToProject(){
   var hu=await uploadMediaFile('documents/'+proj.id+'/'+docId,new File([html],'weekly-report.html',{type:'text/html'}));
   if(!hu.ok){showToast('שמירת הדוח נכשלה: '+hu.error,'error');return;}
   var url='#',path='';var d=wsrFrame().contentDocument;
-  try{d.body.classList.add('capturing');var blob=await rasterizeElementToPdfBlob(d.querySelector('.paper'));d.body.classList.remove('capturing');var up=await uploadMediaFile('documents/'+proj.id+'/'+docId,new File([blob],base+'.pdf',{type:'application/pdf'}));if(up.ok){url=up.data.url;path=up.data.path;}}catch(e){d.body.classList.remove('capturing');console.warn('wsr pdf',e);}
+  var unprune=function(){d.body.classList.remove('capturing');d.querySelectorAll('.is-empty').forEach(function(e){e.classList.remove('is-empty');});};
+  try{if(w.__wk.prune)w.__wk.prune();d.body.classList.add('capturing');var blob=await rasterizeElementToPdfBlob(d.querySelector('.paper'));unprune();var up=await uploadMediaFile('documents/'+proj.id+'/'+docId,new File([blob],base+'.pdf',{type:'application/pdf'}));if(up.ok){url=up.data.url;path=up.data.path;}}catch(e){unprune();console.warn('wsr pdf',e);}
   if(!proj.documents)proj.documents=[];
   var ex=isEdit?proj.documents.find(function(x){return x.id===docId;}):null;var isNew=!ex;
   var old=ex?[ex.wsrHtml].concat(url!=='#'?[ex.path]:[]).filter(Boolean):[];
