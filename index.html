@@ -8500,6 +8500,13 @@ async function wsrParseWeeklyPdf(doc,lib){var R=await wsrPdfRows(doc);var rows=R
     D.sections.push(S);}
   return D;}
 
+// a PDF without embedded data: find the weekly report saved on the site that it came from (by period + client in the file name)
+function wsrFindSavedFor(fname){var N=function(x){return String(x||'').replace(/[^\u0590-\u05FF0-9]/g,'');};var fn=N(fname);if(!fn)return null;var best=null,bs=0,tie=false;
+  (getData().projects||[]).forEach(function(p){var words=(String(p.name||'')+' '+String(p.clientName||'')).split(/[\s\-–—,()"']+/).map(N).filter(function(w){return w.length>=2&&['משפחת','משפחה','בית','פרויקט','שדות','ים','קיבוץ'].indexOf(w)<0;});
+    var cl=words.length&&words.some(function(w){return fn.indexOf(w)>=0;});
+    (p.documents||[]).forEach(function(d){if(!d.wsrHtmlUrl)return;var sc=0;if(N(d.name)===fn)sc=10;else{var per=N(d.date);if(per&&fn.indexOf(per)>=0)sc+=2;if(cl)sc+=2;if(sc<4)sc=0;}
+      if(sc>bs){bs=sc;best={p:p.id,d:d.id};tie=false;}else if(sc&&sc===bs)tie=true;});});
+  return best&&!tie?best:null;}
 async function wsrImportPdf(f){showToast('קורא PDF...');var ref=null,doc=null,kw='',lib=null;
   try{lib=await loadPdfJsLib();doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;var md=await doc.getMetadata();kw=String((md&&md.info&&md.info.Keywords)||'');var m=kw.match(/WSRREF:([A-Za-z0-9+\/=]+)/);if(m)ref=JSON.parse(atob(m[1]));}catch(e){console.warn('wsr pdf',e);showToast('שגיאה בקריאת ה-PDF','error');return;}
   var ask=function(){return !wsrDirty()||confirm('יש שינויים שלא נשמרו בדוח הפתוח. לפתוח במקומו את הדוח מה-PDF?');};
@@ -8507,9 +8514,12 @@ async function wsrImportPdf(f){showToast('קורא PDF...');var ref=null,doc=nul
   var html=await wsrUnpackHtml(kw);
   if(!html&&ref){try{var r=await fetch(ref.u,{cache:'no-cache'});if(r.ok)html=await r.text();}catch(e){}}
   if(html){if(!ask())return;wsrState.docId=null;wsrLoadHtml(html);wsrRenderList();showToast('✓ הדוח נפתח מה-PDF, כולל כל הטקסט והתמונות');return;}
+  var sv=wsrFindSavedFor(f.name);if(sv){showToast('נמצא הדוח השמור באתר, פותח לעריכה...');wsrOpenDoc(sv.p,sv.d);return;}
   var D=null;try{D=await wsrParseWeeklyPdf(doc,lib);}catch(e){console.warn('wsr parse',e);}
   if(D){if(!ask())return;showToast('בונה את הדוח מה-PDF...');try{await wsrLoadAndApply(D);}catch(e){console.warn(e);showToast('שגיאה בבניית הדוח','error');return;}wsrState.docId=null;wsrRenderList();
     var np=0;(D.sections||[]).forEach(function(x){if(x.photos)np+=x.photos.length;});showToast('✓ הדוח השבועי נפתח מה-PDF'+(np?' ('+np+' תמונות)':'')+'. כדאי לעבור עליו לפני שמירה');return;}
+  var hasText=false;try{for(var pi=1;pi<=doc.numPages&&!hasText;pi++){var tc=await (await doc.getPage(pi)).getTextContent();hasText=tc.items.some(function(it){return it.str&&it.str.trim();});}}catch(e){}
+  if(!hasText&&/שבועי/.test(f.name||'')){showToast('ה-PDF הזה הוא תמונה בלבד (נשמר לפני העדכון) ולא נמצא לו דוח שמור באתר. בחר את הפרויקט למעלה ולחץ "פתח לעריכה" ליד הדוח ברשימה','error');return;}
   try{await wsrMergePdf(doc,kw,f.name);}catch(e){console.warn('wsr merge',e);showToast('שגיאה בקריאת ה-PDF','error');}}
 function wsrImportFile(input){var f=input.files&&input.files[0];input.value='';if(!f)return;
   if(/pdf/i.test(f.type||'')||String(f.name||'').toLowerCase().slice(-4)==='.pdf'){wsrImportPdf(f);return;}var rd=new FileReader();rd.onload=function(){var html=String(rd.result||'');if(html.indexOf('__wk')<0||html.indexOf('class="paper"')<0){showToast('הקובץ אינו דוח פיקוח שבועי','error');return;}wsrState.docId=null;wsrLoadHtml(html);wsrRenderList();showToast('הדוח נטען — בחר פרויקט ולחץ "שמור לפרויקט"');};rd.readAsText(f,'utf-8');}
