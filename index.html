@@ -10,6 +10,9 @@
    owner. The token lives for the tab session, so refresh/in-app navigation is fine. */
 (function(){
   try{
+    /* a password-reset link from the email opens in a new tab: let it in (Supabase validates the token) */
+    var au=location.hash+location.search;window.__pwRecovery=/type=recovery/.test(au);window.__authLinkError=(/error_code=|error_description=/.test(au))?decodeURIComponent(((au.match(/error_description=([^&]*)/)||[])[1]||'').replace(/\+/g,' ')):'';
+    if(/(access_token=|type=recovery|error_code=|[?&]code=|token_hash=)/.test(au))sessionStorage.setItem('aronstein_sys_entry','1');
     if(sessionStorage.getItem('aronstein_sys_entry')!=='1'){
       location.replace('https://atlassahar14-lang.github.io/aronstein-landing/');
     }
@@ -7322,7 +7325,20 @@ async function handleAuthSession(user,event){
   return true;
 }
 
+function showPwRecovery(){if(document.getElementById('pwrec'))return;var o=document.createElement('div');o.id='pwrec';o.style.cssText='position:fixed;inset:0;background:rgba(15,25,50,.6);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px';
+  o.innerHTML='<div style="background:#fff;border-radius:12px;max-width:380px;width:100%;padding:22px;direction:rtl;font-family:Heebo,Arial,sans-serif"><h2 style="margin:0 0 6px;font-size:20px;color:#1B2B5E">קביעת סיסמה חדשה</h2><p style="margin:0 0 14px;color:#56657a;font-size:14px">הקלד סיסמה חדשה לחשבון (לפחות 6 תווים)</p>'+
+    '<input id="pwrec-1" type="password" autocomplete="new-password" placeholder="סיסמה חדשה" style="width:100%;margin-bottom:8px;padding:10px;border:1px solid #dde3ea;border-radius:8px;font-size:15px;box-sizing:border-box">'+
+    '<input id="pwrec-2" type="password" autocomplete="new-password" placeholder="אימות סיסמה" style="width:100%;margin-bottom:10px;padding:10px;border:1px solid #dde3ea;border-radius:8px;font-size:15px;box-sizing:border-box">'+
+    '<div id="pwrec-msg" style="min-height:18px;font-size:13px;margin-bottom:8px"></div><button id="pwrec-btn" type="button" style="width:100%;padding:11px;border:0;border-radius:8px;background:#e8a020;color:#3a2600;font-weight:700;font-size:15px;cursor:pointer">שמור סיסמה</button></div>';
+  document.body.appendChild(o);
+  document.getElementById('pwrec-btn').onclick=async function(){var a=document.getElementById('pwrec-1').value,b=document.getElementById('pwrec-2').value,m=document.getElementById('pwrec-msg');m.style.color='#dc2626';
+    if(a.length<6){m.textContent='הסיסמה חייבת להכיל לפחות 6 תווים';return;}if(a!==b){m.textContent='הסיסמאות אינן תואמות';return;}
+    this.disabled=true;var r=await supabase.auth.updateUser({password:a});this.disabled=false;
+    if(r.error){m.textContent=(typeof supabaseErrorToHebrew==='function'?supabaseErrorToHebrew(r.error.message):r.error.message);return;}
+    window.__pwRecovery=false;o.remove();try{history.replaceState(null,'',location.pathname);}catch(e){}showToast('✓ הסיסמה החדשה נשמרה');};}
+if(window.__authLinkError)setTimeout(function(){showToast('קישור האיפוס פג תוקף או כבר נוצל. בקש קישור חדש ב"שכחתי סיסמה" ולחץ עליו מיד','error',9000);},800);
 supabase.auth.onAuthStateChange(function(event,session){
+  if(event==='PASSWORD_RECOVERY'||(window.__pwRecovery&&session&&session.user))setTimeout(showPwRecovery,300);
   if(event==='SIGNED_IN'&&skipAuthHandler)return;
   setTimeout(async function(){
     try{
