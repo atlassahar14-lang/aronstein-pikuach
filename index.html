@@ -7388,7 +7388,7 @@ async function submitForgotPassword(){
   err.classList.remove('show');ok.classList.remove('show');
   if(!email){err.textContent='יש להזין אימייל';err.classList.add('show');return;}
   btn.disabled=true;btn.textContent='שולח...';
-  var res=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
+  var res=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname+'?pwreset='+Date.now()});
   if(res.error){err.textContent=supabaseErrorToHebrew(res.error.message);err.classList.add('show');}
   else{ok.classList.add('show');}
   btn.disabled=false;btn.textContent='שלח קישור לאיפוס';
@@ -10906,7 +10906,7 @@ async function sendAdminResetEmail(){
   var session=await supabase.auth.getSession();
   var email=session.data.session?.user?.email;
   if(!email){msg.style.display='block';msg.style.color='red';msg.textContent='לא נמצא אימייל מחובר';return;}
-  var res=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
+  var res=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname+'?pwreset='+Date.now()});
   if(res.error){msg.style.display='block';msg.style.color='red';msg.textContent=supabaseErrorToHebrew(res.error.message);return;}
   msg.style.display='block';msg.style.color='green';msg.innerHTML=ic('circle-check')+' נשלח קישור לאיפוס סיסמה ל-'+email;refreshIcons(msg);
 }
