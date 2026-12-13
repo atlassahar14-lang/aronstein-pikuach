@@ -7126,6 +7126,8 @@ function renderBudgetClientBodyHtml(budget,items){
     var catSum=catItems.reduce(function(s,it){return s+calcBudgetLineTotal(it.quantity,it.unitPrice);},0);
     tableRows+='<tr class="cat-row"><td colspan="4">'+escHtml(cat)+'</td><td class="num">'+fmtMoney(catSum)+'</td></tr>';
     catItems.forEach(function(it){
+      // a remark line (no quantity and no price) shows its text only, without 'יחידה 0 ₪0 ₪0'
+      if(!(Number(it.quantity)||0)&&!(Number(it.unitPrice)||0)){tableRows+='<tr class="note-row"><td>'+escHtml(it.description)+'</td><td></td><td></td><td></td><td></td></tr>';return;}
       tableRows+='<tr><td>'+escHtml(it.description)+'</td><td>'+escHtml(normalizeBudgetUnit(it.unit))+'</td>'+
         '<td class="num">'+it.quantity+'</td>'+
         '<td class="num">'+fmtMoney(it.unitPrice)+'</td><td class="num">'+fmtMoney(calcBudgetLineTotal(it.quantity,it.unitPrice))+'</td></tr>';
