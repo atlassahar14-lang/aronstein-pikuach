@@ -6042,16 +6042,15 @@ function renderBudgetDonutChartHtml(items,marginPercent,categoryOrder){
     '<div class="budget-donut-legend">'+legend+'</div></div>';
 }
 function getBudgetDraftCategories(){
+  // Sections that have items come first, in the order of the items (the order of the
+  // imported/master file). Added empty sections follow, then the remaining standard ones.
   var seen={},order=[];
-  BUDGET_BUILDER_CATEGORIES.forEach(function(c){seen[c]=1;order.push(c);});
-  if(!budgetBuilderDraft)return order;
-  (budgetBuilderDraft.extraCategories||[]).forEach(function(c){
-    if(c&&!seen[c]){seen[c]=1;order.push(c);}
-  });
-  (budgetBuilderDraft.items||[]).forEach(function(it){
-    var c=(it.category||'').trim();
-    if(c&&!seen[c]){seen[c]=1;order.push(c);}
-  });
+  var add=function(c){c=(c||'').trim();if(c&&!seen[c]){seen[c]=1;order.push(c);}};
+  if(budgetBuilderDraft){
+    (budgetBuilderDraft.items||[]).forEach(function(it){add(it.category);});
+    (budgetBuilderDraft.extraCategories||[]).forEach(add);
+  }
+  BUDGET_BUILDER_CATEGORIES.forEach(add);
   return order;
 }
 function createEmptyBudgetDraft(){
