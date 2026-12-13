@@ -2761,6 +2761,8 @@ const BUDGET_EXCEL_HEADER_WORDS=['תיאור','description','פריט','מקט',
 const BUDGET_EXCEL_SKIP_WORDS=['הערה','סה"כ','סהכ','סה״כ','סכום','כולל','לפני'];
 const BUDGET_BUILDER_CATEGORIES=['עבודות שלד','עבודות בנייה','עבודות פיתוח','עבודות טייח','עבודות אינסטלציה','עבודות חשמל','עבודות גבס','עבודות איטום','מטבח','נגרות','עבודות אלומיניום','עבודות צבע','קירור וחימום','עבודות ריצוף וחיפוי','עבודות גינון','עבודות מסגרות \\ עץ \\ זכוכית','אזעקה / מתח נמוך','בריכת שחיה','מסירה','חיבור הבית לתשתיות ציבוריות \\ לרחוב','שונות','אחר'];
 const BUDGET_DONUT_COLORS=['#1B2B5E','#2a4078','#e8a020','#22c55e','#3b82f6','#8b5cf6','#ef4444','#14b8a6','#f97316','#6366f1','#0ea5e9','#a855f7'];
+// Section titles used in the master budget file (אומדן מאסטר) and the project files built from it.
+const BUDGET_MASTER_SECTION_NAMES=['עבודות עפר והכנת השטח','דלתות','נגרות דלתות','גג רעפים','נגרות - ארונות','עבודות נגרות ארונות','עבודות מסגרות / עץ / זכוכית','חיבור הבית לתשתיות ציבוריות','חיבור הבית לתשתיות ציבוריות \\ לרחוב','תכנון ותאום','תכנון','הוצאות כלליות','אזעקה / מתח נמוך','עבודות קירור וחימום','עבודות צבע ושפכטל'];
 const BUDGET_UNITS=['יחידה','קומפלט','מ"ר','מ"א','מ"ק','קומפ\'','טון','שעה','יום','אחר'];
 const BUDGET_DEFAULT_UNIT='יחידה';
 const GALLERY_STAGES=['כללי','חפירות ויסודות','שלד ובטון','טיח וריצוף','חשמל ואינסטלציה','גמר וסיום'];
@@ -6354,6 +6356,7 @@ function isBudgetCategoryName(desc){
   var d=String(desc||'').trim().replace(/\s+/g,' ');
   if(!d)return false;
   if(BUDGET_BUILDER_CATEGORIES.indexOf(d)>=0)return true;   // exact known category (any length)
+  if(BUDGET_MASTER_SECTION_NAMES.indexOf(d)>=0)return true; // section names of the master budget file
   if(/^(הערות|חוסרים|דגשים)/.test(d))return true;
   if(d.length>28)return false;
   if(/^עבודות\s+\S{1,16}$/.test(d))return true;
@@ -6385,6 +6388,7 @@ function parseBudgetExcelSheet(sheet){
     }
     var hasPrice=unitPrice!=null&&unitPrice>0;
     var isSumRow=/^סה/.test(unitVal)||/^סה["'׳״]?כ/.test(desc);
+    if(!hasPrice&&/^מע["'׳״]?מ/.test(desc))continue; // the VAT row under the grand total is not a line
     var totalVal=parseExcelCellNumber(totalCell&&totalCell.v);
     if(!hasPrice){
       if(isSumRow){sums.push({row:r+1,desc:desc,total:totalVal,cat:currentCategory});continue;} // "סה״כ ..." rows: not lines, but kept to check the import
