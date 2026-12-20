@@ -393,6 +393,12 @@ img,svg,video,canvas{max-width:100%;height:auto}
 .doc-category-title{font-size:15px;font-weight:700;color:var(--primary);margin-bottom:14px;display:flex;align-items:center;gap:8px}
 .doc-item{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
 .doc-item:last-child{border-bottom:none}
+.gallery-week{margin-bottom:12px;border:1px solid var(--border);border-radius:14px;background:#fff;overflow:hidden}
+.gallery-week>summary{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;font-weight:700;list-style:none;min-height:48px}
+.gallery-week>summary::-webkit-details-marker{display:none}
+.gallery-week-count{margin-inline-start:auto;font-size:13px;font-weight:600;color:var(--text-muted,#64748b)}
+.gallery-week[open]>summary{border-bottom:1px solid var(--border)}
+.gallery-week>.gallery-list{padding:12px}
 .gallery-list{display:flex;flex-direction:column;gap:14px}
 .gallery-post{padding:16px;background:var(--card);border:1px solid var(--border);border-radius:14px;display:flex;flex-direction:column;gap:12px}
 .gallery-post-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -2340,10 +2346,34 @@ function renderGalleryTabInnerHtml(p){
     if(galleryPosts.length===0){
       html+='<div class="empty-state card"><div class="empty-icon">'+ic('camera')+'</div><p>אין פוסטים בשלב זה</p></div>';
     }else{
-      html+='<div class="gallery-list">'+galleryPosts.map(function(post){return renderGalleryPostRow(post);}).join('')+'</div>';
+      html+=renderGalleryWeeksHtml(galleryPosts);
     }
   }
   return html;
+}
+function galleryWeekStart(post){
+  var d=new Date(post.createdAt||post.updatedAt||NaN);
+  if(isNaN(d.getTime()))return null;
+  return new Date(d.getFullYear(),d.getMonth(),d.getDate()-d.getDay());
+}
+function renderGalleryWeeksHtml(posts){
+  var weeks=[],byKey={};
+  posts.forEach(function(post){
+    var start=galleryWeekStart(post);
+    var key=start?String(start.getTime()):'none';
+    if(!byKey[key]){byKey[key]={start:start,posts:[]};weeks.push(byKey[key]);}
+    byKey[key].posts.push(post);
+  });
+  var fmt=function(d){return d.toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit',year:'numeric'});};
+  return weeks.map(function(w,i){
+    var end=w.start?new Date(w.start.getFullYear(),w.start.getMonth(),w.start.getDate()+6):null;
+    var title=w.start?'שבוע '+fmt(w.start)+' עד '+fmt(end):'ללא תאריך';
+    var count=w.posts.reduce(function(n,p){return n+(p.images||[]).length;},0);
+    return '<details class="gallery-week"'+(i===0?' open':'')+'><summary>'+ic('folder')+
+      '<span class="gallery-week-title">'+title+'</span>'+
+      '<span class="gallery-week-count">'+(count===1?'תמונה אחת':count+' תמונות')+'</span></summary>'+
+      '<div class="gallery-list">'+w.posts.map(renderGalleryPostRow).join('')+'</div></details>';
+  }).join('');
 }
 function getProjectGalleryPosts(proj){
   normalizeProjectGallery(proj);
