@@ -6420,6 +6420,7 @@ function parseBudgetExcelSheet(sheet){
     var hasPrice=unitPrice!=null&&unitPrice>0;
     var isSumRow=/^סה/.test(unitVal)||/^סה["'׳״]?כ/.test(desc);
     if(!hasPrice&&/^מע["'׳״]?מ/.test(desc))continue; // the VAT row under the grand total is not a line
+    if(!hasPrice&&/^(לפני|כולל)\s+מע["'׳״]?מ$/.test(desc))continue; // nor is a bare "before VAT" caption at the bottom
     var totalVal=parseExcelCellNumber(totalCell&&totalCell.v);
     if(!hasPrice){
       if(isSumRow){sums.push({row:r+1,desc:desc,total:totalVal,cat:currentCategory});continue;} // "סה״כ ..." rows: not lines, but kept to check the import
