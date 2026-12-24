@@ -1117,7 +1117,7 @@ img,svg,video,canvas{max-width:100%;height:auto}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="js/client-plan.js?v=20261128a"></script>
-<script src="js/client-budget.js?v=20261128a"></script>
+<script src="js/client-budget.js?v=20261224a"></script>
 <script src="js/advisor.js?v=20261128a"></script>
 <script src="js/expenses.js?v=20261128a"></script>
 <script src="js/a11y.js?v=20261128a"></script>
@@ -8786,31 +8786,30 @@ function formatProjectAddress(p){
   if(p.houseNumber)addr+=(addr?' ':'')+p.houseNumber;
   return addr;
 }
-function buildProjectOverviewReportHtml(p,paid,budget,remaining,openPunch){
+function buildProjectOverviewReportHtml(p,paid,budget,remaining,openPunch,budgetHtml){
   var addr=formatProjectAddress(p)||'—';
   var generated=new Date().toLocaleString('he-IL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
   var phasesHtml=(p.phases||[]).length?(p.phases||[]).map(function(ph){
     return '<tr><td>'+escHtml(ph.name||'—')+'</td><td>'+escHtml(phaseStatusLabel(ph.status))+'</td><td>'+phaseProgressPct(ph.progress)+'%</td><td>'+escHtml(ph.start||'—')+'</td><td>'+escHtml(ph.end||'—')+'</td></tr>';
-  }).join(''):'<tr><td colspan="5" style="text-align:center;color:#6b7280">אין שלבים</td></tr>';
+  }).join(''):'';
   var punchHtml=openPunch.length?openPunch.map(function(it){
     return '<tr><td>'+escHtml(it.description||'—')+'</td><td>'+escHtml(it.location||'—')+'</td><td>'+escHtml(it.urgency||'—')+'</td></tr>';
-  }).join(''):'<tr><td colspan="3" style="text-align:center;color:#6b7280">אין ליקויים פתוחים</td></tr>';
-  return '<div class="project-report-pdf" dir="rtl">'+
+  }).join(''):'';
+  // Empty tables are left out; the approved budget follows in full (budgetHtml, from js/client-budget.js).
+  return '<div style="background:#fff"><div class="project-report-pdf" dir="rtl">'+
     '<div class="report-brand">ארונשטיין פיקוח וניהול · דוח פרויקט · '+escHtml(generated)+'</div>'+
     '<h1>'+escHtml(p.name||'פרויקט')+'</h1>'+
     '<div class="report-meta"><strong>כתובת:</strong> '+escHtml(addr)+'</div>'+
     '<div class="report-meta"><strong>תחילת עבודה:</strong> '+escHtml(p.start||'—')+' · <strong>צפי סיום:</strong> '+escHtml(p.end||'—')+' · <strong>תקציב:</strong> '+escHtml(fmtMoney(budget))+'</div>'+
-    '<h2>שלבי הפרויקט</h2>'+
-    '<table><thead><tr><th>שם שלב</th><th>סטטוס</th><th>השלמה</th><th>התחלה</th><th>סיום</th></tr></thead><tbody>'+phasesHtml+'</tbody></table>'+
-    '<h2>סיכום כספי</h2>'+
+    '<h2>סיכום כספי (לפני מע"מ)</h2>'+
     '<div class="fin-grid">'+
     '<div class="fin-box"><div class="label">תקציב</div><div class="value">'+escHtml(fmtMoney(budget))+'</div></div>'+
     '<div class="fin-box"><div class="label">שולם</div><div class="value">'+escHtml(fmtMoney(paid))+'</div></div>'+
     '<div class="fin-box"><div class="label">נותר</div><div class="value">'+escHtml(fmtMoney(remaining))+'</div></div>'+
     '</div>'+
-    '<h2>ליקויים פתוחים</h2>'+
-    '<table><thead><tr><th>תיאור</th><th>מיקום</th><th>דחיפות</th></tr></thead><tbody>'+punchHtml+'</tbody></table>'+
-    '</div>';
+    (phasesHtml?'<h2>שלבי הפרויקט</h2><table><thead><tr><th>שם שלב</th><th>סטטוס</th><th>השלמה</th><th>התחלה</th><th>סיום</th></tr></thead><tbody>'+phasesHtml+'</tbody></table>':'')+
+    (punchHtml?'<h2>ליקויים פתוחים</h2><table><thead><tr><th>תיאור</th><th>מיקום</th><th>דחיפות</th></tr></thead><tbody>'+punchHtml+'</tbody></table>':'')+
+    '</div>'+(budgetHtml||'')+'</div>';
 }
 var jsPdfLoadPromise=null;
 function loadJsPdfLib(){
@@ -8887,7 +8886,8 @@ async function exportProjectOverviewPdf(){
     var remaining=budget-paid;
     var openPunch=punchItemsCache.filter(function(it){return it.status==='open';});
     var safeName=String(p.name||'project').replace(/[\\/:*?"<>|]/g,'-').replace(/\s+/g,'-').slice(0,48);
-    await renderReportHtmlToPdf(buildProjectOverviewReportHtml(p,paid,budget,remaining,openPunch),'דוח-'+safeName+'.pdf');
+    var budgetHtml=typeof window.cbReportBudgetHtml==='function'?await window.cbReportBudgetHtml(p):'';
+    await renderReportHtmlToPdf(buildProjectOverviewReportHtml(p,paid,budget,remaining,openPunch,budgetHtml),'דוח-'+safeName+'.pdf');
     showToast('הדוח הורד בהצלחה');
   }catch(err){
     console.error('exportProjectOverviewPdf',err);

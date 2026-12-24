@@ -124,24 +124,42 @@ function cbExportExcel(){
   wb.Workbook={Views:[{RTL:true}]};
   XLSX.writeFile(wb,cbFileName(p,'xlsx'));
 }
+/* The budget as print-ready HTML: totals, a table of sections, then every line. Used by the budget PDF and by the project report. */
+function cbPdfBodyHtml(M){
+  var ink='#152449',th='padding:6px 7px;border-bottom:2px solid '+ink+';text-align:right;font-size:12px;color:'+ink,td='padding:6px 7px;border-bottom:1px solid #dfe4ec;font-size:12.5px;line-height:1.4;text-align:right;vertical-align:top',num=';white-space:nowrap;font-variant-numeric:tabular-nums';
+  var kpi=function(l,v,strong){return '<td style="width:33.33%;padding:10px 14px;border:1px solid #dfe4ec;text-align:right;background:'+(strong?ink:'#f5f7fb')+';color:'+(strong?'#fff':'#1a2332')+'"><div style="font-size:12px">'+l+'</div><div style="font-size:19px;font-weight:800;margin-top:2px">'+cbNis(v)+'</div></td>';};
+  var html='<table style="width:100%;border-collapse:collapse;margin-bottom:20px"><tr>'+kpi('סה"כ לפני מע"מ',M.before)+kpi('מע"מ '+Math.round(M.vatRate*100)+'%',M.vat)+kpi('סה"כ כולל מע"מ',M.before+M.vat,1)+'</tr></table>';
+  var tds=td.replace('padding:6px 7px','padding:4.5px 7px'); // tighter, so the summary stays on the first page
+  var priced=M.secs.filter(function(s){return s.total;}),anyPaid=priced.some(function(s){return s.paid;});
+  html+='<div style="font-size:16px;font-weight:700;color:'+ink+';margin:0 0 6px">סיכום לפי פרקים</div><table style="width:100%;border-collapse:collapse;margin-bottom:24px"><tr><th style="'+th+'">פרק</th><th style="'+th+'">סעיפים</th><th style="'+th+'">אחוז מהתקציב</th>'+(anyPaid?'<th style="'+th+'">שולם</th>':'')+'<th style="'+th+'">סה"כ</th></tr>'+
+    priced.map(function(s){return '<tr><td style="'+tds+';font-weight:600">'+cbEsc(s.name)+'</td><td style="'+tds+num+'">'+s.count+'</td><td style="'+tds+num+'">'+(M.before?Math.round(s.total/M.before*1000)/10:0)+'%</td>'+(anyPaid?'<td style="'+tds+num+'">'+(s.paid?cbNis(s.paid):'—')+'</td>':'')+'<td style="'+tds+num+';font-weight:700">'+cbNis(s.total)+'</td></tr>';}).join('')+
+    '<tr><td colspan="'+(anyPaid?4:3)+'" style="'+tds+';font-weight:800;color:'+ink+'">סה"כ לפני מע"מ</td><td style="'+tds+num+';font-weight:800;color:'+ink+'">'+cbNis(M.before)+'</td></tr></table>'+
+    '<div style="font-size:16px;font-weight:700;color:'+ink+';margin:0 0 8px">פירוט מלא</div>';
+  M.secs.forEach(function(s){
+    var onlyNotes=s.lines.every(function(l){return !l.q&&!l.u;});
+    html+='<div style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;background:'+ink+';color:#fff;padding:7px 10px;border-radius:6px 6px 0 0;font-weight:700;font-size:14px"><span>'+cbEsc(s.name)+'</span><span>'+(s.total?cbNis(s.total):'')+'</span></div>'+
+      '<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:54%"><col style="width:11%"><col style="width:9%"><col style="width:13%"><col style="width:13%"></colgroup>'+
+      (onlyNotes?'':'<tr><th style="'+th+'">תיאור</th><th style="'+th+'">יחידה</th><th style="'+th+'">כמות</th><th style="'+th+'">מחיר ליחידה</th><th style="'+th+'">סה"כ</th></tr>')+
+      s.lines.map(function(l){if(!l.q&&!l.u)return '<tr><td colspan="5" style="'+td+';color:#4d586b;background:#f5f7fb">'+cbEsc(l.d)+'</td></tr>';
+        return '<tr><td style="'+td+'">'+cbEsc(l.d)+'</td><td style="'+td+'">'+cbEsc(l.unit)+'</td><td style="'+td+num+'">'+(l.q?cbQty(l.q):'—')+'</td><td style="'+td+num+'">'+(l.u?cbNis(l.u,1):'—')+'</td><td style="'+td+num+';font-weight:600">'+(l.u?(l.q?cbNis(l.t):'—'):'ללא מחיר')+'</td></tr>';}).join('')+'</table></div>';
+  });
+  return html+(M.notes?'<div style="font-size:12.5px;margin-top:8px"><b>הערות:</b> '+cbEsc(M.notes)+'</div>':'')+'<div style="font-size:11.5px;color:#4d586b;margin-top:12px">המחירים לפני מע"מ, אלא אם צוין אחרת.</div>';
+}
+/* For the project report (index.html): loads the lines if they are not loaded yet. Empty string when there is no approved budget. */
+window.cbReportBudgetHtml=async function(p){
+  var A=cbA(),id=p&&p.approvedBudgetId;if(!id)return '';
+  var r=await A.refreshBudgetItems(id);if(r&&r.ok===false)throw new Error('budget lines: '+(r.error||''));
+  if(!cbMeta[id]&&A.supabase){var m=await A.supabase.from('budgets').select('id,title,client_name,project_address,budget_date,notes,margin_percent').eq('id',id).maybeSingle();if(m&&m.data)cbMeta[id]=m.data;}
+  var M=cbModel(p);if(!M||M.empty)return '';
+  return '<div style="direction:rtl;font-family:Heebo,Assistant,Arial,sans-serif;color:#1a2332;padding:0 24px 24px;background:#fff"><div style="border-bottom:3px solid #b9821a;padding-bottom:6px;margin-bottom:14px;font-size:20px;font-weight:800;color:#152449">התקציב המפורט'+(M.date?'<span style="font-size:13px;font-weight:400;color:#4d586b"> · מתאריך '+cbDate(M.date)+'</span>':'')+'</div>'+cbPdfBodyHtml(M)+'</div>';
+};
 async function cbExportPdf(){
   var A=cbA(),p=A.getCurrentProject&&A.getCurrentProject();if(!p)return;var M=cbModel(p);
   if(!M||M.empty){A.showToast&&A.showToast('התקציב עדיין נטען','error');return;}
   if(!A.reportPdf){A.showToast&&A.showToast('יצוא PDF לא זמין. רענן את העמוד.','error');return;}
-  var th='padding:6px 7px;border-bottom:2px solid #152449;text-align:right;font-size:11.5px;color:#152449',td='padding:5px 7px;border-bottom:1px solid #e3e7ee;font-size:11.5px;text-align:right;vertical-align:top';
-  var html='<div style="direction:rtl;font-family:Assistant,Heebo,Arial,sans-serif;color:#1a2332;padding:34px 38px;width:794px;box-sizing:border-box;background:#fff">'+
-    '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #b9821a;padding-bottom:10px;margin-bottom:16px"><div><div style="font-size:24px;font-weight:800;color:#152449">התקציב המאושר</div><div style="font-size:15px;margin-top:2px">'+cbEsc(p.name||'')+' · '+cbEsc(M.name)+'</div></div>'+
-    '<div style="text-align:left;font-size:12px;color:#5b6577">ארונשטיין פיקוח וניהול<br>'+(M.date?'תאריך התקציב '+cbDate(M.date):'')+'</div></div>'+
-    '<table style="width:100%;border-collapse:collapse;margin-bottom:18px"><tr><td style="'+td+'">סה"כ לפני מע"מ</td><td style="'+td+';font-weight:700">'+cbNis(M.before)+'</td><td style="'+td+'">מע"מ '+Math.round(M.vatRate*100)+'%</td><td style="'+td+';font-weight:700">'+cbNis(M.vat)+'</td><td style="'+td+'">כולל מע"מ</td><td style="'+td+';font-weight:800;color:#152449">'+cbNis(M.before+M.vat)+'</td></tr></table>'+
-    '<div style="font-size:14px;font-weight:700;color:#152449;margin:0 0 6px">סיכום לפי פרקים</div><table style="width:100%;border-collapse:collapse;margin-bottom:20px"><tr><th style="'+th+'">פרק</th><th style="'+th+'">סעיפים</th><th style="'+th+'">סה"כ</th><th style="'+th+'">אחוז</th><th style="'+th+'">שולם</th></tr>'+
-    M.secs.map(function(s){return '<tr><td style="'+td+'">'+cbEsc(s.name)+'</td><td style="'+td+'">'+s.count+'</td><td style="'+td+'">'+cbNis(s.total)+'</td><td style="'+td+'">'+(M.before?Math.round(s.total/M.before*1000)/10:0)+'%</td><td style="'+td+'">'+(s.paid?cbNis(s.paid):'—')+'</td></tr>';}).join('')+'</table>';
-  M.secs.forEach(function(s){
-    html+='<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;background:#152449;color:#fff;padding:6px 10px;border-radius:6px 6px 0 0;font-weight:700;font-size:13px"><span>'+cbEsc(s.name)+'</span><span>'+cbNis(s.total)+'</span></div>'+
-      '<table style="width:100%;border-collapse:collapse"><tr><th style="'+th+'">תיאור</th><th style="'+th+'">יחידה</th><th style="'+th+'">כמות</th><th style="'+th+'">מחיר ליחידה</th><th style="'+th+'">סה"כ</th></tr>'+
-      s.lines.map(function(l){if(!l.q&&!l.u)return '<tr><td colspan="5" style="'+td+';color:#5b6577">'+cbEsc(l.d)+'</td></tr>';
-        return '<tr><td style="'+td+'">'+cbEsc(l.d)+'</td><td style="'+td+'">'+cbEsc(l.unit)+'</td><td style="'+td+'">'+cbQty(l.q)+'</td><td style="'+td+'">'+(l.u?cbNis(l.u,1):'—')+'</td><td style="'+td+'">'+(l.u?cbNis(l.t):'ללא מחיר')+'</td></tr>';}).join('')+'</table></div>';
-  });
-  html+=(M.notes?'<div style="font-size:12px;margin-top:8px"><b>הערות:</b> '+cbEsc(M.notes)+'</div>':'')+'<div style="font-size:11px;color:#5b6577;margin-top:12px">המחירים לפני מע"מ, אלא אם צוין אחרת.</div></div>';
+  var html='<div style="direction:rtl;font-family:Heebo,Assistant,Arial,sans-serif;color:#1a2332;padding:24px;width:794px;box-sizing:border-box;background:#fff">'+
+    '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #b9821a;padding-bottom:10px;margin-bottom:16px"><div><div style="font-size:24px;font-weight:800;color:#152449">התקציב המאושר</div><div style="font-size:15px;margin-top:2px">'+cbEsc(p.name||'')+(M.name&&M.name!==p.name?' · '+cbEsc(M.name):'')+'</div></div>'+
+    '<div style="text-align:left;font-size:12px;color:#4d586b">ארונשטיין פיקוח וניהול<br>'+(M.date?'תאריך התקציב '+cbDate(M.date):'')+'</div></div>'+cbPdfBodyHtml(M)+'</div>';
   await A.reportPdf(html,cbFileName(p,'pdf'));
 }
 
