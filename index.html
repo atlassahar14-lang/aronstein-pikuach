@@ -2793,7 +2793,7 @@ const BUDGET_EXCEL_SKIP_WORDS=['הערה','סה"כ','סהכ','סה״כ','סכו�
 const BUDGET_BUILDER_CATEGORIES=['עבודות שלד','עבודות בנייה','עבודות פיתוח','עבודות טייח','עבודות אינסטלציה','עבודות חשמל','עבודות גבס','עבודות איטום','מטבח','נגרות','עבודות אלומיניום','עבודות צבע','קירור וחימום','עבודות ריצוף וחיפוי','עבודות גינון','עבודות מסגרות \\ עץ \\ זכוכית','אזעקה / מתח נמוך','בריכת שחיה','מסירה','חיבור הבית לתשתיות ציבוריות \\ לרחוב','שונות','אחר'];
 const BUDGET_DONUT_COLORS=['#1B2B5E','#2a4078','#e8a020','#22c55e','#3b82f6','#8b5cf6','#ef4444','#14b8a6','#f97316','#6366f1','#0ea5e9','#a855f7'];
 // Section titles used in the master budget file (אומדן מאסטר) and the project files built from it.
-const BUDGET_MASTER_SECTION_NAMES=['עבודות עפר והכנת השטח','דלתות','נגרות דלתות','גג רעפים','נגרות - ארונות','עבודות נגרות ארונות','עבודות מסגרות / עץ / זכוכית','חיבור הבית לתשתיות ציבוריות','חיבור הבית לתשתיות ציבוריות \\ לרחוב','תכנון ותאום','תכנון','הוצאות כלליות','אזעקה / מתח נמוך','עבודות קירור וחימום','עבודות צבע ושפכטל'];
+const BUDGET_MASTER_SECTION_NAMES=['עבודות עפר והכנת השטח','דלתות','נגרות דלתות','גג רעפים','נגרות - ארונות','עבודות נגרות ארונות','עבודות מסגרות / עץ / זכוכית','חיבור הבית לתשתיות ציבוריות','חיבור הבית לתשתיות ציבוריות \\ לרחוב','תכנון ותאום','תכנון','הוצאות כלליות','אזעקה / מתח נמוך','עבודות קירור וחימום','עבודות צבע ושפכטל','עבודות בריכת שחיה','עבודות בריכת שחייה'];
 const BUDGET_UNITS=['יחידה','קומפלט','מ"ר','מ"א','מ"ק','קומפ\'','טון','שעה','יום','אחר'];
 const BUDGET_DEFAULT_UNIT='יחידה';
 const GALLERY_STAGES=['כללי','חפירות ויסודות','שלד ובטון','טיח וריצוף','חשמל ואינסטלציה','גמר וסיום'];
@@ -6424,7 +6424,8 @@ function parseBudgetExcelSheet(sheet){
     if(!hasPrice){
       if(isSumRow){sums.push({row:r+1,desc:desc,total:totalVal,cat:currentCategory});continue;} // "סה״כ ..." rows: not lines, but kept to check the import
       // A section title is a name alone on its row. A row with a unit, quantity or total cell is a line, even if its text is a section name (e.g. "מטבח | קומפלט").
-      var bareRow=!unitVal&&qty==null&&!hasTotalCell;
+      // Some files drag the total formula over the title rows too, so a title may carry a 0 total.
+      var bareRow=!unitVal&&qty==null&&unitPrice==null&&(!hasTotalCell||totalVal===0);
       if(isBudgetCategoryName(desc)&&bareRow){currentCategory=desc;continue;}
       if(isBudgetCategoryName(desc))dupHeads.push(r+1);
       // a line without a price: keep its text, unit and quantity (e.g. "מאווררי תקרה - קנייה · יח' · 6")
@@ -6454,6 +6455,8 @@ function checkBudgetExcelImport(sheet){
     if(sm.total==null||!sm.total)return;
     sumsChecked++;var t=sm.total,cands=[bySec[sm.cat]||0,run,run*(1+BUDGET_VAT_RATE),grandAll,grandAll*(1+BUDGET_VAT_RATE)];
     Object.keys(bySec).forEach(function(k){cands.push(bySec[k]);});
+    // one total row may close several sections in a row (doors + tile roof + cabinets)
+    Object.keys(bySec).reverse().reduce(function(acc,k){acc+=bySec[k];cands.push(acc);return acc;},0);
     if(cands.some(function(c){return Math.abs(c-t)<=1;}))sumsOk++;
     else issues.push('שורת סיכום '+sm.row+' "'+sm.desc.slice(0,40)+'": באקסל '+fmtMoney(t)+', ולא נמצא סכום שורות שמתאים לה');});
   return {ok:!issues.length,issues:issues,lines:lines.length,notes:rows.length-lines.length,total:grandAll,linesChecked:checked,sumsChecked:sumsChecked,sumsOk:sumsOk,dupHeads:sheet.dupHeads||[]};
