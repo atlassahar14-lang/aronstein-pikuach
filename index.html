@@ -13,6 +13,8 @@
     /* a password-reset link from the email opens in a new tab: let it in (Supabase validates the token) */
     var au=location.hash+location.search;window.__pwRecovery=/type=recovery/.test(au);window.__authLinkError=(/error_code=|error_description=/.test(au))?decodeURIComponent(((au.match(/error_description=([^&]*)/)||[])[1]||'').replace(/\+/g,' ')):'';
     if(/(access_token=|type=recovery|error_code=|[?&]code=|token_hash=)/.test(au))sessionStorage.setItem('aronstein_sys_entry','1');
+    /* the company site is on its own domain, so its button passes the entry mark in the address (sessionStorage is not shared between domains) */
+    if(/[?&]sys=1(&|$)/.test(location.search)){sessionStorage.setItem('aronstein_sys_entry','1');history.replaceState(null,'',location.pathname+location.hash);}
     if(sessionStorage.getItem('aronstein_sys_entry')!=='1'){
       location.replace('https://atlassahar14-lang.github.io/aronstein-landing/');
     }
