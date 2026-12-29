@@ -5,10 +5,12 @@
    Changes (payments, stages, documents...) are read live from the admin activity log; a change that matches an open row offers to close it. A summary week runs Friday to Thursday.
    - Admin only: button, window and data. Data sits in its own app_data row (id 'site_diary'), which RLS opens to admins only;
      clients get their data through get_my_app_data, which reads only id 'main'. Never store diary rows on a project: clients read those.
+   - Every Thursday at 14:30 a window lists the summary of each project; an approved one becomes a PDF, shown in the project's
+     documents under "סיכום שבועי" to managers only: the file is in the private admin-only bucket, its record in this row (column specialties).
    - Sorting is by fixed word rules, no AI. The text is kept as written. When the rules are not sure, they ask.
    - No client data in this file: the repo is public. */
 (function(){
-var ROW='site_diary',D={items:[],notes:[],ver:null,ready:false,err:'',log:[]},tab='chat',week='',pid='',busy=false,draft='';
+var ROW='site_diary',D={items:[],notes:[],reports:[],ver:null,ready:false,err:'',log:[]},tab='chat',week='',pid='',busy=false,draft='';
 function A(){return window.__app||{};}
 function ok(){return !!(A().isAdmin&&A().isAdmin());}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -162,10 +164,11 @@ function payLines(){
 
 // ---------- store: one row, saved only over the version that was read ----------
 async function load(){
-  var r=await A().supabase.from('app_data').select('projects,activity_log,updated_at').eq('id',ROW).maybeSingle();
+  var r=await A().supabase.from('app_data').select('projects,activity_log,specialties,updated_at').eq('id',ROW).maybeSingle();
   if(r.error)throw r.error;
   D.items=(r.data&&Array.isArray(r.data.projects))?r.data.projects:[];
   D.notes=(r.data&&Array.isArray(r.data.activity_log))?r.data.activity_log:[];
+  D.reports=(r.data&&Array.isArray(r.data.specialties))?r.data.specialties.filter(function(x){return x&&x.week;}):[];
   D.ver=r.data?r.data.updated_at:null;D.ready=true;D.err='';
 }
 async function change(fn){
@@ -174,13 +177,13 @@ async function change(fn){
   try{
     for(var n=0;n<4;n++){
       await load();
-      var c={items:JSON.parse(JSON.stringify(D.items)),notes:JSON.parse(JSON.stringify(D.notes))};
+      var c={items:JSON.parse(JSON.stringify(D.items)),notes:JSON.parse(JSON.stringify(D.notes)),reports:JSON.parse(JSON.stringify(D.reports))};
       fn(c);
-      var row={projects:c.items,activity_log:c.notes,updated_at:new Date().toISOString()},q;
+      var row={projects:c.items,activity_log:c.notes,specialties:c.reports,updated_at:new Date().toISOString()},q;
       if(D.ver===null)q=await A().supabase.from('app_data').insert(Object.assign({id:ROW},row)).select('updated_at');
       else q=await A().supabase.from('app_data').update(row).eq('id',ROW).eq('updated_at',D.ver).select('updated_at');
       if(q.error&&q.error.code!=='23505')throw q.error;
-      if(!q.error&&q.data&&q.data.length){D.items=c.items;D.notes=c.notes;D.ver=q.data[0].updated_at;return true;}
+      if(!q.error&&q.data&&q.data.length){D.items=c.items;D.notes=c.notes;D.reports=c.reports;D.ver=q.data[0].updated_at;return true;}
     }
     throw new Error('conflict');
   }catch(e){console.error('site diary save',e);toast('לא נשמר. כדאי לבדוק חיבור ולנסות שוב','error');return false;}
@@ -236,7 +239,7 @@ function msgHtml(n){
   return h+(m.length?'<p>רשמתי.</p>'+m.map(function(i){return (i.ask||[]).indexOf('stat')>=0?'':lineHtml(i);}).join('')+q.map(askHtml).join(''):'<p>שמור אצלי.</p>')+'</div>';
 }
 function sumHtml(){
-  if(new Date().getDay()<4)return '';
+  if(new Date().getDay()<4||Date.now()<dueAt(sunday(today())))return '';
   var keep=week;week=sunday(today());var x=lists(),r=range();x.ch=chLines(changes(wFrom(),wTo()));week=keep;
   if(!x.done.length&&!x.open.length&&!x.ch.length)return '';
   return '<div class="sd-ag sd-sum"><p><b>סיכום השבוע מוכן ('+r+')</b></p><p>'+(x.done.length===1?'דבר אחד בוצע':x.done.length+' דברים בוצעו')+', '+(x.open.length===1?'דבר אחד פתוח':x.open.length+' פתוחים')+' לשבוע הבא'+(x.ch.length?', '+(x.ch.length===1?'שינוי אחד':x.ch.length+' שינויים')+' בפרויקט':'')+'.</p><div class="sd-btns"><button type="button" class="btn btn-primary" data-sd="tab-now">לפתוח את הסיכום</button></div></div>';
@@ -271,8 +274,120 @@ function weekHtml(){
   var n=asks().length;
   return '<div class="sd-week">'+(n?'<div class="sd-card sd-ask sd-send" style="margin-top:0;justify-content:space-between"><b>'+(n===1?'יש שאלה אחת שמחכה לתשובה':'יש '+n+' שאלות שמחכות לתשובה')+'</b><button type="button" class="btn btn-primary" data-sd="tab-chat">להשלים</button></div>':'')+
     '<div class="sd-tools"><div class="sd-wk"><button type="button" class="btn btn-outline" data-sd="prev" aria-label="שבוע קודם">›</button><span>'+range()+'</span><button type="button" class="btn btn-outline" data-sd="next" aria-label="שבוע הבא"'+(week>=cur()?' disabled':'')+'>‹</button></div>'+
-    '<button type="button" class="btn btn-primary" data-sd="pdf">הורדת PDF</button><button type="button" class="btn btn-outline" data-sd="copy">העתקת טקסט</button></div>'+paper(true)+'</div>';
+    '<button type="button" class="btn btn-primary" data-sd="pdf">הורדת PDF</button><button type="button" class="btn btn-outline" data-sd="copy">העתקת טקסט</button></div>'+approveHtml()+paper(true)+'</div>';
 }
+// ---------- Thursday 14:30: approve each project's summary, the PDF goes to its documents ----------
+var FIRST='2026-12-27',BUCKET='subcontractor-docs',back=false,making='';
+function dueAt(w){var d=at(plus(w,4));d.setHours(14,30,0,0);return d.getTime();}
+function dueWeek(){var w=sunday(today());return Date.now()>=dueAt(w)?w:plus(w,-7);}
+function report(p,w){return D.reports.find(function(x){return x.project===p&&x.week===w;});}
+// a summary approved before Thursday 14:30 comes up again, since the week was not over
+function settled(p,w){var x=report(p,w);return !!x&&x.at>=dueAt(w);}
+function within(p,w,fn){var a=pid,b=week;pid=p;week=w;try{return fn();}finally{pid=a;week=b;}}
+function weekOf(p,w){return within(p,w,function(){var x=lists();return {done:x.done.length,open:x.open.length,ch:chLines(changes(wFrom(),wTo())).length,asks:asks().length,range:range()};});}
+function waiting(){
+  var w=dueWeek();if(w<FIRST||!D.ready)return [];
+  return ((A().getData().projects)||[]).filter(function(p){var x=weekOf(p.id,w);return !settled(p.id,w)&&(x.done||x.open||x.ch);});
+}
+function count(x){return [x.done?(x.done===1?'דבר אחד בוצע':x.done+' דברים בוצעו'):'',x.open?(x.open===1?'דבר אחד פתוח':x.open+' פתוחים'):'',x.ch?(x.ch===1?'שינוי אחד':x.ch+' שינויים'):''].filter(Boolean).join(', ');}
+function approveHtml(){
+  var x=report(pid,week),c=weekOf(pid,week);if(!c.done&&!c.open&&!c.ch&&!(x&&x.path))return '';
+  if(making)return '<div class="sd-card sd-ask">שומר את ה־PDF במסמכים...</div>';
+  return '<div class="sd-card sd-ask sd-send" style="margin-top:0;justify-content:space-between"><b>'+(x&&x.path?'הסיכום מאושר ונמצא במסמכים':'הסיכום מתאים?')+'</b><div class="sd-btns">'+
+    (x&&x.path?'<button type="button" class="btn btn-primary" data-sd="file" data-r="'+esc(x.id)+'">לפתוח</button><button type="button" class="btn btn-outline" data-sd="approve">לשמור מחדש</button>':'<button type="button" class="btn btn-primary" data-sd="approve">לאשר ולשמור במסמכים</button>')+'</div></div>';
+}
+async function approve(p,w){
+  if(!ok()||making)return false;
+  making=p;if(document.getElementById('sd-root')&&pid===p)draw();
+  var path='',sent=false;
+  try{
+    await fresh();
+    var name='',html=within(p,w,function(){name='סיכום שבועי '+range()+'.pdf';return '<div dir="rtl">'+paper(false)+'</div>';});
+    if(!document.getElementById('sd-css'))document.head.insertAdjacentHTML('beforeend',CSS);
+    var blob=await A().reportPdf(html,name,true);if(!blob||!blob.size)throw new Error('empty pdf');
+    var S=A().supabase.storage.from(BUCKET);
+    path='weekly-summaries/'+String(p).replace(/[^\w-]/g,'_')+'/'+w+'-'+Date.now()+'.pdf';
+    var up=await S.upload(path,blob,{cacheControl:'3600',upsert:false,contentType:'application/pdf'});if(up.error)throw up.error;
+    sent=true;var old='',u=A().getUser&&A().getUser();
+    var good=await change(function(c){var o=c.reports.find(function(x){return x.project===p&&x.week===w;});old=o&&o.path||'';c.reports=c.reports.filter(function(x){return x!==o;}).concat({id:uid(),project:p,week:w,name:name,path:path,at:Date.now(),by:u&&u.name||''});});
+    if(!good){S.remove([path]);return false;}
+    if(old)S.remove([old]);
+    toast('אושר ונשמר במסמכים, תחת סיכום שבועי');return true;
+  }catch(e){console.error('weekly summary',e);if(sent)A().supabase.storage.from(BUCKET).remove([path]);toast('ה־PDF לא נשמר, אפשר לנסות שוב','error');return false;}
+  finally{making='';show();}
+}
+async function openFile(id){
+  var x=D.reports.find(function(y){return y.id===id;});if(!ok()||!x||!x.path)return;
+  var win=window.open('','_blank'),q=await A().supabase.storage.from(BUCKET).createSignedUrl(x.path,3600);
+  if(q.error||!q.data||!q.data.signedUrl){if(win)win.close();toast('הקובץ לא נפתח, אפשר לנסות שוב','error');return;}
+  if(win){win.opener=null;win.location.href=q.data.signedUrl;}else location.href=q.data.signedUrl;
+}
+function skip(p,w){return change(function(c){var o=c.reports.find(function(x){return x.project===p&&x.week===w;});if(o)o.at=Date.now();else c.reports.push({id:uid(),project:p,week:w,skip:1,at:Date.now()});}).then(show);}
+// the manager's own lines in the project's documents tab, folder "סיכום שבועי"
+function docLines(p,none){
+  var l=D.reports.filter(function(x){return x.project===p&&x.path;}).sort(function(a,b){return a.week<b.week?1:-1;});
+  if(!l.length)return none&&D.ready?'<p style="font-size:13px;color:var(--text-muted);margin-bottom:10px">אין מסמכים</p>':'';
+  return l.map(function(x){return '<div class="doc-item"><div style="font-size:13px">'+esc(x.name.replace(/\.pdf$/,''))+'<br><small style="color:var(--text-muted)">רק מנהלים רואים</small></div><div class="doc-item-actions"><button type="button" class="btn btn-outline btn-sm" onclick="sdFile(\''+esc(x.id)+'\')">פתח</button><button type="button" class="btn btn-danger btn-sm" aria-label="מחיקת הסיכום" onclick="sdFileDel(\''+esc(x.id)+'\')">מחק</button></div></div>';}).join('');
+}
+window.sdDocs=function(p,none){return ok()?'<div data-sd-docs="'+esc(p)+'"'+(none?' data-none="1"':'')+'>'+docLines(p,none)+'</div>':'';};
+window.sdFile=openFile;
+window.sdFileDel=async function(id){
+  var x=D.reports.find(function(y){return y.id===id;});if(!ok()||!x||!confirm('למחוק את הסיכום מהמסמכים?'))return;
+  if(await change(function(c){var o=c.reports.find(function(y){return y.id===id;});if(o){delete o.path;o.skip=1;o.at=Date.now();}}))A().supabase.storage.from(BUCKET).remove([x.path]);
+  show();
+};
+window.sdDash=function(){
+  var b=document.getElementById('sd-dash');if(!b||!ok())return;var n=waiting().length;
+  b.innerHTML=n?'<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px;border-inline-start:5px solid var(--accent)"><b>'+(n===1?'סיכום שבועי אחד מחכה לאישור':n+' סיכומים שבועיים מחכים לאישור')+'</b><button type="button" class="btn btn-primary" style="width:auto" onclick="sdWeekly()">לראות ולאשר</button></div>':'';
+};
+function show(){
+  document.querySelectorAll('[data-sd-docs]').forEach(function(e){e.innerHTML=docLines(e.dataset.sdDocs,!!e.dataset.none);});
+  window.sdDash();listDraw();
+}
+var listed=[];
+function listDraw(){
+  var r=document.getElementById('sd-list');if(!r)return;
+  var w=dueWeek(),n=0;
+  r.innerHTML=listed.map(function(id){
+    var p=((A().getData().projects)||[]).find(function(x){return x.id===id;});if(!p)return '';
+    var c=weekOf(id,w),x=report(id,w),fin=settled(id,w);if(!fin)n++;
+    return '<div class="sd-card" data-p="'+esc(id)+'"><p style="margin:0 0 4px"><b style="font-size:17px;color:var(--navy)">'+esc(p.name)+'</b></p><p style="margin:0 0 10px">'+count(c)+(c.asks?'<br><small>'+(c.asks===1?'שאלה אחת מחכה לתשובה':c.asks+' שאלות מחכות לתשובה')+'</small>':'')+'</p><div class="sd-btns">'+
+      (making===id?'<b>שומר במסמכים...</b>':fin?(x.path?'<b style="color:#12602f;align-self:center">✓ אושר ונשמר במסמכים</b><button type="button" class="btn btn-outline" data-l="file" data-r="'+esc(x.id)+'">לפתוח PDF</button>':'<span style="align-self:center">לא נשמר השבוע</span>'):
+      '<button type="button" class="btn btn-primary" data-l="yes"'+(making?' disabled':'')+'>לאשר</button><button type="button" class="btn btn-outline" data-l="see">לראות ולתקן</button><button type="button" class="btn btn-outline" data-l="no">לא השבוע</button>')+'</div></div>';
+  }).join('')+(n?'':'<div class="sd-card"><b>'+(listed.length?'זהו, אין יותר סיכומים שמחכים.':'אין כרגע סיכומים שמחכים לאישור.')+'</b></div>');
+}
+window.sdWeekly=function(){
+  if(!ok())return;back=false;
+  var o=document.getElementById('sd-ov');if(o)o.remove();document.removeEventListener('keydown',esckey);
+  if(!document.getElementById('sd-css'))document.head.insertAdjacentHTML('beforeend',CSS);
+  var w=dueWeek(),now=waiting().map(function(p){return p.id;});listed=listed.w===w?listed.concat(now.filter(function(i){return listed.indexOf(i)<0;})):now;listed.w=w;
+  document.body.insertAdjacentHTML('beforeend','<div class="sd-ov" id="sd-ov" role="dialog" aria-modal="true" aria-labelledby="sd-title"><div class="sd"><div class="sd-h"><b id="sd-title">סיכומי השבוע, '+within('',w,range)+'</b><button type="button" aria-label="סגירה" onclick="sdClose()">×</button></div><div style="flex:1;overflow-y:auto;padding:8px 16px 16px"><p style="margin:0 0 12px">סיכום נפרד לכל פרויקט. מה שמאשרים נשמר כ־PDF במסמכים של אותו פרויקט.</p><div id="sd-list"></div></div></div></div>');
+  document.addEventListener('keydown',esckey);
+  document.getElementById('sd-list').addEventListener('click',function(e){
+    var b=e.target.closest('[data-l]');if(!b||busy)return;var p=b.closest('[data-p]').dataset.p,a=b.dataset.l;
+    if(a==='yes'){var g=approve(p,w);listDraw();return g;}
+    if(a==='no')skip(p,w);
+    if(a==='file')openFile(b.dataset.r);
+    if(a==='see'){window.sdOpen(p,w);back=true;}
+  });
+  listDraw();
+};
+// comes up by itself once a day while something waits; never over another window or while someone is typing
+var began=false,checking=false;
+async function tick(){
+  if(checking||!ok()||!A().getData||!((A().getData().projects)||[]).length)return;
+  checking=true;
+  try{
+    if(!began){await fresh();began=true;show();}
+    var w=dueWeek(),k=w+'|'+today(),f=document.activeElement;
+    if(w<FIRST||localStorage.getItem('sd-asked')===k)return;
+    if(document.getElementById('sd-ov')||document.hidden||document.querySelector('.modal-overlay.open,.modal-overlay.active,.modal-overlay.show')||(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)))return;
+    await fresh();show();
+    if(waiting().length&&!document.getElementById('sd-ov')){localStorage.setItem('sd-asked',k);window.sdWeekly();}
+  }catch(e){console.warn('weekly summary check',e);}
+  finally{checking=false;}
+}
+setTimeout(tick,2500);setInterval(tick,30000);
 var toEnd=false;
 function draw(){
   var r=document.getElementById('sd-root');if(!r||!ok())return;
@@ -283,13 +398,14 @@ function draw(){
   var L=document.getElementById('sd-log');if(L){L.scrollTop=end?1e9:y;toEnd=false;grow();}
 }
 function grow(){var b=document.getElementById('sd-box');if(!b)return;b.style.height='48px';b.style.height=Math.min(170,b.scrollHeight+3)+'px';}
-function reload(){D.err='';load().then(function(){return A().supabase.from('app_data').select('activity_log').eq('id','main').maybeSingle();}).then(function(q){if(q&&q.data&&Array.isArray(q.data.activity_log))D.log=q.data.activity_log;}).catch(function(e){console.error('site diary load',e);D.err='היומן לא נטען. כדאי לבדוק את החיבור.';}).then(draw);}
-window.sdClose=function(){var o=document.getElementById('sd-ov');if(o)o.remove();document.removeEventListener('keydown',esckey);};
+function fresh(){return load().then(function(){return A().supabase.from('app_data').select('activity_log').eq('id','main').maybeSingle();}).then(function(q){if(q&&q.data&&Array.isArray(q.data.activity_log))D.log=q.data.activity_log;});}
+function reload(){D.err='';fresh().catch(function(e){console.error('site diary load',e);D.err='היומן לא נטען. כדאי לבדוק את החיבור.';}).then(draw);}
+window.sdClose=function(){var o=document.getElementById('sd-ov');if(o)o.remove();document.removeEventListener('keydown',esckey);if(back){back=false;if(o)window.sdWeekly();}};
 function esckey(e){if(e.key==='Escape'&&!document.getElementById('pdf-ready-ov'))window.sdClose();}
-window.sdOpen=function(id){
+window.sdOpen=function(id,w){
   if(!ok())return;
-  window.sdClose();if(pid!==id)draft='';
-  pid=id;tab='chat';week=cur();toEnd=true;
+  back=false;window.sdClose();if(pid!==id)draft='';
+  pid=id;tab=w?'week':'chat';week=w||cur();toEnd=true;
   if(!document.getElementById('sd-css'))document.head.insertAdjacentHTML('beforeend',CSS);
   document.body.insertAdjacentHTML('beforeend','<div class="sd-ov" id="sd-ov" role="dialog" aria-modal="true" aria-labelledby="sd-title"><div class="sd"><div class="sd-h"><b id="sd-title">הסוכן של '+esc(pname())+'</b><button type="button" aria-label="סגירה" onclick="sdClose()">×</button></div><div id="sd-root"></div></div></div>');
   document.getElementById('sd-ov').addEventListener('mousedown',function(e){if(e.target===this)window.sdClose();});
@@ -336,6 +452,8 @@ async function onClick(e){
   else if(a==='ch-no'){var cid=box.dataset.ch;patch(id,function(i){i.no=(i.no||[]).concat(cid);});}
   else if(a==='other')patch(id,function(i){i.ask=i.ask.filter(function(q){return q.indexOf('same:')!==0;});});
   else if(a==='same')patch(id,function(i,c){var o=c.items.find(function(x){return 'same:'+x.id===i.ask[0];});if(o)c.items=c.items.filter(function(x){return x!==o;}).map(function(x){x.ask=(x.ask||[]).filter(function(q){return q!=='same:'+o.id;});return x;});i.ask=[];});
+  else if(a==='approve'){await approve(pid,week);draw();}
+  else if(a==='file')openFile(b.dataset.r);
   else if(a==='copy'){
     var x=lists(),o=['סיכום שבועי '+range()+' · '+pname()];
     [['מה עשינו השבוע',x.done],['מה פתוח לשבוע הבא',x.open]].forEach(function(s){o.push('','*'+s[0]+'*');if(!s[1].length)o.push('אין');s[1].forEach(function(i,k){o.push((k+1)+'. '+i.text);});});

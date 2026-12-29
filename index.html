@@ -1123,7 +1123,7 @@ img,svg,video,canvas{max-width:100%;height:auto}
 <script src="js/client-budget.js?v=20261224a"></script>
 <script src="js/advisor.js?v=20261128a"></script>
 <script src="js/expenses.js?v=20261128a"></script>
-<script src="js/site-diary.js?v=20261229b"></script>
+<script src="js/site-diary.js?v=20261229c"></script>
 <script src="js/a11y.js?v=20261128a"></script>
 <script src="js/mobile-fold.js?v=20261128a"></script>
 
@@ -1837,7 +1837,7 @@ function renderProjectDocsTabHtml(p){
       var catIcon=DOC_CATEGORY_ICONS;
       var docs=(p.documents||[]).filter(function(d){return d.category===cat;});
       return '<div class="doc-category"><div class="doc-category-title">'+ic(catIcon[cat]||'file-text')+' '+cat+'</div>'+
-        (docs.length===0?'<p style="font-size:13px;color:var(--text-muted);margin-bottom:10px">אין מסמכים</p>':'')+
+        (adm&&cat==='סיכום שבועי'&&window.sdDocs?window.sdDocs(p.id,docs.length===0):docs.length===0?'<p style="font-size:13px;color:var(--text-muted);margin-bottom:10px">אין מסמכים</p>':'')+
         docs.map(function(d){
           var hasUrl=d.url&&d.url!=='#';
           var isHttp=hasUrl&&/^https?:\/\//i.test(d.url);
@@ -8693,7 +8693,7 @@ function showView(view,pid){
   if(pid)currentProjectId=pid;
   if(view==='project'&&pid&&isAdmin())recordRecentProject(pid);
   renderSidebar();
-  if(view==='dashboard')renderDashboard(el);
+  if(view==='dashboard'){renderDashboard(el);if(window.sdDash)window.sdDash();}
   else if(view==='projects')renderProjectsList(el);
   else if(view==='project')renderProjectDetail(el);
   else if(view==='clients')renderClients(el);
@@ -8835,7 +8835,7 @@ function loadJsPdfLib(){
 // Rasterizes an existing DOM element to a multi-page A4 PDF (image-based).
 // Rasterizing (html2canvas → image) is what makes Hebrew/RTL render correctly —
 // jsPDF's text engine has no Hebrew font and produces garbled output.
-async function rasterizeElementToPdf(el,fileName,embedKw){
+async function rasterizeElementToPdf(el,fileName,embedKw,asBlob){
   if(document.fonts&&document.fonts.ready)await document.fonts.ready;
   await new Promise(function(r){setTimeout(r,150);});
   var libs=await loadJsPdfLib();
@@ -8871,16 +8871,17 @@ async function rasterizeElementToPdf(el,fileName,embedKw){
     sY+=chunkPx;pageNum++;
   }
   if(embedKw){try{doc.setProperties({keywords:embedKw});}catch(e){}}
+  if(asBlob)return doc.output('blob');
   deliverPdfBlob(doc.output('blob'),fileName);
 }
 // Renders an HTML report string to PDF by rasterizing an off-screen element.
-async function renderReportHtmlToPdf(html,fileName){
+async function renderReportHtmlToPdf(html,fileName,asBlob){
   var wrap=document.createElement('div');
   wrap.style.cssText='position:fixed;left:-10000px;top:0;width:794px;background:#fff;z-index:-1';
   wrap.innerHTML=html;
   document.body.appendChild(wrap);
   try{
-    await rasterizeElementToPdf(wrap.firstElementChild||wrap,fileName);
+    return await rasterizeElementToPdf(wrap.firstElementChild||wrap,fileName,null,asBlob);
   }finally{
     if(wrap&&wrap.parentNode)wrap.parentNode.removeChild(wrap);
   }
@@ -9009,7 +9010,7 @@ function renderDashboard(el){
   var overdueList=getOverduePhasesList(projects);
   var statusLabels={active:'בביצוע',pending:'ממתין'};
   var html='<div class="page-header flex-between responsive-stack"><div><h1>'+ic('layout-dashboard')+' דשבורד</h1><p>תמונת מצב כללית על כל הפרויקטים</p></div>'+
-    '<button class="btn btn-primary btn-sm" onclick="showView(\'projects\')">'+ic('construction')+' כל הפרויקטים</button></div>'+
+    '<button class="btn btn-primary btn-sm" onclick="showView(\'projects\')">'+ic('construction')+' כל הפרויקטים</button></div><div id="sd-dash"></div>'+
     '<div class="dash-metrics">'+
     dashMetricCard('accent','zap',active,'פרויקטים פעילים (בביצוע)')+
     dashMetricCard('','clock',awaiting,'פרויקטים ממתינים לביצוע')+
@@ -10371,7 +10372,7 @@ async function executeDeleteProject(){
     await refreshAppData();
     showToast('שגיאה במחיקת הפרויקט: '+formatSupabaseErrorHint(saved.error),'error');
     if(currentView==='projects')renderProjectsList(document.getElementById('main-content'));
-    else if(currentView==='dashboard')renderDashboard(document.getElementById('main-content'));
+    else if(currentView==='dashboard'){renderDashboard(document.getElementById('main-content'));if(window.sdDash)window.sdDash();}
     return;
   }
   document.querySelectorAll('.project-card[data-project-id="'+id+'"]').forEach(function(card){card.remove();});
