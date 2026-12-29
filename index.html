@@ -1123,7 +1123,7 @@ img,svg,video,canvas{max-width:100%;height:auto}
 <script src="js/client-budget.js?v=20261224a"></script>
 <script src="js/advisor.js?v=20261128a"></script>
 <script src="js/expenses.js?v=20261128a"></script>
-<script src="js/site-diary.js?v=20261229a"></script>
+<script src="js/site-diary.js?v=20261229b"></script>
 <script src="js/a11y.js?v=20261128a"></script>
 <script src="js/mobile-fold.js?v=20261128a"></script>
 
@@ -3545,6 +3545,12 @@ function exportDailyLogsCsv(){
   });
 }
 
+// which project a log line belongs to: by its name in the text, else the project on screen
+function logProjectId(d){
+  var ps=(appDataCache.projects||[]).filter(function(p){return p.name&&(d+' ').split('פרויקט: '+p.name).slice(1).some(function(r){return r===' '||/^( · | \()/.test(r);});});
+  if(ps.length)return (ps.find(function(p){return p.id===currentProjectId;})||ps[0]).id;
+  return d.indexOf('פרויקט: ')<0&&currentView==='project'?currentProjectId:'';
+}
 function logActivity(action,details){
   if(!isAdmin()||!currentUser)return;
   if(!appDataCache.activityLog)appDataCache.activityLog=[];
@@ -3553,6 +3559,7 @@ function logActivity(action,details){
     userName:currentUser.name,
     action:action,
     details:details||'',
+    projectId:logProjectId(String(details||''))||'',
     date:new Date().toLocaleString('he-IL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
   });
   if(appDataCache.activityLog.length>ACTIVITY_LOG_MAX)appDataCache.activityLog.length=ACTIVITY_LOG_MAX;
