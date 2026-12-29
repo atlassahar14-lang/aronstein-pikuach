@@ -294,7 +294,24 @@ function approveHtml(){
   var x=report(pid,week),c=weekOf(pid,week);if(!c.done&&!c.open&&!c.ch&&!(x&&x.path))return '';
   if(making)return '<div class="sd-card sd-ask">שומר את ה־PDF במסמכים...</div>';
   return '<div class="sd-card sd-ask sd-send" style="margin-top:0;justify-content:space-between"><b>'+(x&&x.path?'הסיכום מאושר ונמצא במסמכים':'הסיכום מתאים?')+'</b><div class="sd-btns">'+
-    (x&&x.path?'<button type="button" class="btn btn-primary" data-sd="file" data-r="'+esc(x.id)+'">לפתוח</button><button type="button" class="btn btn-outline" data-sd="approve">לשמור מחדש</button>':'<button type="button" class="btn btn-primary" data-sd="approve">לאשר ולשמור במסמכים</button>')+'</div></div>';
+    (x&&x.path?'<button type="button" class="btn btn-primary" data-sd="file" data-r="'+esc(x.id)+'">לפתוח את הקובץ</button><button type="button" class="btn btn-outline" data-sd="approve">לשמור מחדש</button>':'<button type="button" class="btn btn-primary" data-sd="approve">לאשר ולשמור במסמכים</button><button type="button" class="btn btn-outline" data-sd="pre">לפתוח את הקובץ</button>')+'</div></div>';
+}
+async function makePdf(p,w){
+  var name='',html=within(p,w,function(){name='סיכום שבועי '+range()+'.pdf';return '<div dir="rtl">'+paper(false)+'</div>';});
+  if(!document.getElementById('sd-css'))document.head.insertAdjacentHTML('beforeend',CSS);
+  var blob=await A().reportPdf(html,name,true);if(!blob||!blob.size)throw new Error('empty pdf');
+  return {name:name,blob:blob};
+}
+// the file before it is approved: made here, opened in a new tab, saved nowhere
+async function preview(p,w,b){
+  if(!ok()||making||b.disabled)return;var t=b.textContent;b.disabled=true;b.textContent='פותח...';
+  try{
+    await fresh();var f=await makePdf(p,w),url=URL.createObjectURL(f.blob),win=window.open(url,'_blank');
+    setTimeout(function(){URL.revokeObjectURL(url);},600000);
+    // the browser blocked the new tab: the button turns into a direct link
+    if(!win){var a=document.createElement('a');a.href=url;a.target='_blank';a.className='btn btn-primary';a.textContent='הקובץ מוכן, ללחוץ לפתיחה';b.replaceWith(a);return;}
+  }catch(e){console.error('weekly preview',e);toast('הקובץ לא נפתח, אפשר לנסות שוב','error');}
+  b.disabled=false;b.textContent=t;
 }
 async function approve(p,w){
   if(!ok()||making)return false;
@@ -302,9 +319,7 @@ async function approve(p,w){
   var path='',sent=false;
   try{
     await fresh();
-    var name='',html=within(p,w,function(){name='סיכום שבועי '+range()+'.pdf';return '<div dir="rtl">'+paper(false)+'</div>';});
-    if(!document.getElementById('sd-css'))document.head.insertAdjacentHTML('beforeend',CSS);
-    var blob=await A().reportPdf(html,name,true);if(!blob||!blob.size)throw new Error('empty pdf');
+    var f=await makePdf(p,w),name=f.name,blob=f.blob;
     var S=A().supabase.storage.from(BUCKET);
     path='weekly-summaries/'+String(p).replace(/[^\w-]/g,'_')+'/'+w+'-'+Date.now()+'.pdf';
     var up=await S.upload(path,blob,{cacheControl:'3600',upsert:false,contentType:'application/pdf'});if(up.error)throw up.error;
@@ -352,8 +367,8 @@ function listDraw(){
     var p=((A().getData().projects)||[]).find(function(x){return x.id===id;});if(!p)return '';
     var c=weekOf(id,w),x=report(id,w),fin=settled(id,w);if(!fin)n++;
     return '<div class="sd-card" data-p="'+esc(id)+'"><p style="margin:0 0 4px"><b style="font-size:17px;color:var(--navy)">'+esc(p.name)+'</b></p><p style="margin:0 0 10px">'+count(c)+(c.asks?'<br><small>'+(c.asks===1?'שאלה אחת מחכה לתשובה':c.asks+' שאלות מחכות לתשובה')+'</small>':'')+'</p><div class="sd-btns">'+
-      (making===id?'<b>שומר במסמכים...</b>':fin?(x.path?'<b style="color:#12602f;align-self:center">✓ אושר ונשמר במסמכים</b><button type="button" class="btn btn-outline" data-l="file" data-r="'+esc(x.id)+'">לפתוח PDF</button>':'<span style="align-self:center">לא נשמר השבוע</span>'):
-      '<button type="button" class="btn btn-primary" data-l="yes"'+(making?' disabled':'')+'>לאשר</button><button type="button" class="btn btn-outline" data-l="see">לראות ולתקן</button><button type="button" class="btn btn-outline" data-l="no">לא השבוע</button>')+'</div></div>';
+      (making===id?'<b>שומר במסמכים...</b>':fin?(x.path?'<b style="color:#12602f;align-self:center">✓ אושר ונשמר במסמכים</b><button type="button" class="btn btn-outline" data-l="file" data-r="'+esc(x.id)+'">לפתוח את הקובץ</button>':'<span style="align-self:center">לא נשמר השבוע</span>'):
+      '<button type="button" class="btn btn-primary" data-l="yes"'+(making?' disabled':'')+'>לאשר</button><button type="button" class="btn btn-outline" data-l="pre">לפתוח את הקובץ</button><button type="button" class="btn btn-outline" data-l="see">לתקן</button><button type="button" class="btn btn-outline" data-l="no">לא השבוע</button>')+'</div></div>';
   }).join('')+(n?'':'<div class="sd-card"><b>'+(listed.length?'זהו, אין יותר סיכומים שמחכים.':'אין כרגע סיכומים שמחכים לאישור.')+'</b></div>');
 }
 window.sdWeekly=function(){
@@ -368,6 +383,7 @@ window.sdWeekly=function(){
     if(a==='yes'){var g=approve(p,w);listDraw();return g;}
     if(a==='no')skip(p,w);
     if(a==='file')openFile(b.dataset.r);
+    if(a==='pre')preview(p,w,b);
     if(a==='see'){window.sdOpen(p,w);back=true;}
   });
   listDraw();
@@ -454,6 +470,7 @@ async function onClick(e){
   else if(a==='same')patch(id,function(i,c){var o=c.items.find(function(x){return 'same:'+x.id===i.ask[0];});if(o)c.items=c.items.filter(function(x){return x!==o;}).map(function(x){x.ask=(x.ask||[]).filter(function(q){return q!=='same:'+o.id;});return x;});i.ask=[];});
   else if(a==='approve'){await approve(pid,week);draw();}
   else if(a==='file')openFile(b.dataset.r);
+  else if(a==='pre')preview(pid,week,b);
   else if(a==='copy'){
     var x=lists(),o=['סיכום שבועי '+range()+' · '+pname()];
     [['מה עשינו השבוע',x.done],['מה פתוח לשבוע הבא',x.open]].forEach(function(s){o.push('','*'+s[0]+'*');if(!s[1].length)o.push('אין');s[1].forEach(function(i,k){o.push((k+1)+'. '+i.text);});});
