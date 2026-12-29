@@ -106,6 +106,7 @@ img,svg,video,canvas{max-width:100%;height:auto}
 .tab-svg{width:20px;height:20px;flex-shrink:0;display:inline-block;vertical-align:-0.15em}
 .tab .tab-svg{width:16px;height:16px;flex-shrink:0;display:inline-block;vertical-align:-0.15em}
 .btn-sm{padding:7px 14px;font-size:13px}
+@media(min-width:769px){.proj-actions{flex-wrap:wrap}.proj-actions .btn{width:auto;white-space:nowrap}}
 .btn-icon{width:auto;padding:7px 12px}
 .error-msg{background:#fef2f2;color:var(--danger);padding:10px 14px;border-radius:8px;font-size:13px;margin-top:10px;display:none}
 .error-msg.show{display:block}
@@ -1122,6 +1123,7 @@ img,svg,video,canvas{max-width:100%;height:auto}
 <script src="js/client-budget.js?v=20261224a"></script>
 <script src="js/advisor.js?v=20261128a"></script>
 <script src="js/expenses.js?v=20261128a"></script>
+<script src="js/site-diary.js?v=20261229a"></script>
 <script src="js/a11y.js?v=20261128a"></script>
 <script src="js/mobile-fold.js?v=20261128a"></script>
 
@@ -9151,11 +9153,12 @@ function renderProjectDetail(el){
 
   var html='<button type="button" class="back-btn admin-only-action" onclick="showView(\'projects\')">← חזרה לפרויקטים</button>';
   html+='<div class="flex-between responsive-stack mb-24"><div><h1 class="project-detail-title">'+p.name+'</h1><p class="project-detail-address">'+projectAddressLine(p,false)+'</p></div>';
-  html+='<div class="flex-gap">';
+  html+='<div class="flex-gap proj-actions">';
   html+='<button class="btn btn-outline btn-sm admin-only-action" onclick="openEditProjectModal(\''+p.id+'\')">'+ic('pencil')+' עריכה</button>';
   if(isAdminUser||isClientVisibilityEnabled(p,'suppliers'))html+='<button class="btn btn-outline btn-sm" onclick="openSuppliersModal()">'+ic('users')+' ספקים</button>';
   html+='<button class="btn btn-outline btn-sm admin-only-action" onclick="exportProjectOverviewPdf()">'+ic('file-text')+' ייצוא דוח PDF</button>';
   html+='<button class="btn btn-accent btn-sm admin-only-action" onclick="openNewUpdateModal()">'+ic('bell')+' עדכון חדש</button>';
+  if(isAdminUser)html+='<button class="btn btn-primary btn-sm" onclick="sdOpen(\''+p.id+'\')">'+ic('bot')+' הסוכן שלי</button>';
   html+='<button class="btn btn-primary btn-sm" onclick="exOpen()">'+ic('plus')+' הוספת הוצאה</button>';
   html+='</div>';
   html+='</div>';
