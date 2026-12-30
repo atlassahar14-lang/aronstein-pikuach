@@ -156,11 +156,12 @@ window.cbReportBudgetHtml=async function(p){
 async function cbExportPdf(){
   var A=cbA(),p=A.getCurrentProject&&A.getCurrentProject();if(!p)return;var M=cbModel(p);
   if(!M||M.empty){A.showToast&&A.showToast('התקציב עדיין נטען','error');return;}
-  if(!A.reportPdf){A.showToast&&A.showToast('יצוא PDF לא זמין. רענן את העמוד.','error');return;}
-  var html='<div style="direction:rtl;font-family:Heebo,Assistant,Arial,sans-serif;color:#1a2332;padding:24px;width:794px;box-sizing:border-box;background:#fff">'+
-    '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #b9821a;padding-bottom:10px;margin-bottom:16px"><div><div style="font-size:24px;font-weight:800;color:#152449">התקציב המאושר</div><div style="font-size:15px;margin-top:2px">'+cbEsc(p.name||'')+(M.name&&M.name!==p.name?' · '+cbEsc(M.name):'')+'</div></div>'+
-    '<div style="text-align:left;font-size:12px;color:#4d586b">ארונשטיין פיקוח וניהול<br>'+(M.date?'תאריך התקציב '+cbDate(M.date):'')+'</div></div>'+cbPdfBodyHtml(M)+'</div>';
-  await A.reportPdf(html,cbFileName(p,'pdf'));
+  if(!window.budgetPdfExport||!A.pdfLibs){A.showToast&&A.showToast('יצוא PDF לא זמין. רענן את העמוד.','error');return;}
+  A.showToast&&A.showToast('מייצר PDF...');
+  try{
+    await window.budgetPdfExport({title:'התקציב המאושר',clientLabel:'פרויקט',client:(p.name||'')+(M.name&&M.name!==p.name?' · '+M.name:''),address:'',date:M.date?cbDate(M.date):'',
+      before:Math.round(M.before),vat:Math.round(M.vat),vatPct:Math.round(M.vatRate*100),withVat:Math.round(M.before+M.vat),notes:M.notes,secs:M.secs},cbFileName(p,'pdf'));
+  }catch(e){console.error('cbExportPdf',e);A.showToast&&A.showToast('שגיאה ביצוא PDF','error');}
 }
 
 var CB_CSS='<style>'+

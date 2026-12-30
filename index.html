@@ -1120,7 +1120,8 @@ img,svg,video,canvas{max-width:100%;height:auto}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="js/client-plan.js?v=20261128a"></script>
-<script src="js/client-budget.js?v=20261224a"></script>
+<script src="js/budget-pdf.js?v=20261230b"></script>
+<script src="js/client-budget.js?v=20261230b"></script>
 <script src="js/advisor.js?v=20261128a"></script>
 <script src="js/expenses.js?v=20261128a"></script>
 <script src="js/site-diary.js?v=20261230a"></script>
@@ -7187,15 +7188,15 @@ function renderBudgetClientBodyHtml(budget,items){
     '<span><strong>כתובת:</strong> '+escHtml(budget.projectAddress||'—')+'</span>'+
     '<span><strong>תאריך:</strong> '+formatSubcontractorDate(budget.budgetDate)+'</span>'+
     '</div></div>'+
-    '<div class="table-scroll"><table class="budget-client-table"><thead><tr>'+
-    '<th>תיאור</th><th>יחידה</th><th>כמות</th><th>מחיר ליחידה</th><th>סה"כ</th></tr></thead><tbody>'+
-    (tableRows||'<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)">אין פריטים</td></tr>')+
-    '</tbody></table></div>'+
     '<div class="budget-client-totals">'+
     '<div class="budget-summary-row"><span>סכום לפני מע"מ</span><strong>'+fmtMoney(cdisp.beforeVat)+'</strong></div>'+
     '<div class="budget-summary-row"><span>מע"מ (18%)</span><strong>'+fmtMoney(cdisp.vat)+'</strong></div>'+
     '<div class="budget-summary-row total"><span>סה"כ לתשלום (כולל מע"מ)</span><strong>'+fmtMoney(cdisp.withVat)+'</strong></div></div>'+
     '<div class="budget-client-donut">'+donutHtml+'</div>'+
+    '<div class="table-scroll"><table class="budget-client-table"><thead><tr>'+
+    '<th>תיאור</th><th>יחידה</th><th>כמות</th><th>מחיר ליחידה</th><th>סה"כ</th></tr></thead><tbody>'+
+    (tableRows||'<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted)">אין פריטים</td></tr>')+
+    '</tbody></table></div>'+
     (budget.notes?'<div class="budget-client-notes"><strong>הערות:</strong> '+escHtml(budget.notes)+'</div>':'');
 }
 async function openBudgetClientView(budgetId){
@@ -7215,6 +7216,7 @@ async function openBudgetClientView(budgetId){
   var body=document.getElementById('budget-client-body');
   var overlay=document.getElementById('budget-client-overlay');
   if(!body||!overlay)return;
+  budgetClientDoc={budget:budget,items:items};
   body.innerHTML=renderBudgetClientBodyHtml(budget,items);
   overlay.classList.add('open');
   refreshIcons(overlay);
@@ -7237,6 +7239,7 @@ function previewBudgetDraftClientView(){
   var body=document.getElementById('budget-client-body');
   var overlay=document.getElementById('budget-client-overlay');
   if(!body||!overlay)return;
+  budgetClientDoc={budget:draftBudget,items:items};
   body.innerHTML=renderBudgetClientBodyHtml(draftBudget,items);
   overlay.classList.add('open');
   refreshIcons(overlay);
@@ -7252,26 +7255,29 @@ function closeBudgetClientView(ev){
   if(budgetDonutPrintRestore){budgetDonutPrintRestore();budgetDonutPrintRestore=null;}
 }
 var budgetDonutPrintRestore=null;
+var budgetClientDoc=null; // what the open client view shows; the PDF is built from the same lines
+function budgetClientPdfDoc(budget,items){
+  var t=calcBudgetTotals(items,budget.marginPercent),d=budgetDisplayTotals(items,budget.marginPercent),f=t.subtotal?t.beforeVat/t.subtotal:1,secs=[],by=new Map();
+  items.forEach(function(it){
+    var c=String(it.category||'').trim()||'אחר',s=by.get(c);if(!s){s={name:c,total:0,lines:[]};by.set(c,s);secs.push(s);}
+    var line=calcBudgetLineTotal(it.quantity,it.unitPrice)*f;
+    s.lines.push({d:it.description||'',unit:normalizeBudgetUnit(it.unit),q:Number(it.quantity)||0,u:(Number(it.unitPrice)||0)*f,t:line});s.total+=line;
+  });
+  return {title:'הצעת מחיר',client:budget.clientName||budget.title||'',address:budget.projectAddress||'',date:formatSubcontractorDate(budget.budgetDate),
+    before:d.beforeVat,vat:d.vat,vatPct:Math.round(BUDGET_VAT_RATE*100),withVat:d.withVat,notes:budget.notes||'',secs:secs};
+}
 async function printBudgetClientView(){
-  var body=document.getElementById('budget-client-body');
-  if(!body)return;
+  if(!budgetClientDoc)return;
+  if(!budgetClientDoc.items.length){showToast('אין פריטים בתקציב','error');return;}
   showToast('מייצר PDF...');
-  var sheet=document.getElementById('budget-print-root');
-  var scrolls=body.querySelectorAll('.table-scroll');
-  var savedSheetW=sheet?sheet.style.width:'',savedSheetMax=sheet?sheet.style.maxWidth:'';
-  var savedScroll=[];scrolls.forEach(function(s){savedScroll.push(s.style.cssText);});
   try{
-    // Force a wide, non-scrolling layout so every column (incl. prices) is captured, not clipped.
-    if(sheet){sheet.style.width='900px';sheet.style.maxWidth='900px';}
-    scrolls.forEach(function(s){s.style.overflow='visible';s.style.margin='0';s.style.padding='0';});
-    await rasterizeElementToPdf(body,'הצעת-מחיר.pdf');
+    var doc=budgetClientPdfDoc(budgetClientDoc.budget,budgetClientDoc.items);
+    var nm=doc.client.replace(/[\\/:*?"<>|]/g,' ').trim().replace(/\s+/g,'-').slice(0,40);
+    await window.budgetPdfExport(doc,'הצעת-מחיר'+(nm?'-'+nm:'')+'.pdf');
     showToast('ה-PDF הורד בהצלחה');
   }catch(err){
     console.error('printBudgetClientView',err);
     showToast('שגיאה ביצוא PDF','error');
-  }finally{
-    if(sheet){sheet.style.width=savedSheetW;sheet.style.maxWidth=savedSheetMax;}
-    scrolls.forEach(function(s,i){s.style.cssText=savedScroll[i];});
   }
 }
 
@@ -11033,7 +11039,7 @@ Object.assign(window,{wsrSaveToProject,wsrOpenDoc,wsrImportFile,wsrNewBlank,wsrP
   onProjectStatusFilterChange
 });
 // bridge for js/client-plan.js (a classic script cannot see this module's functions)
-window.__app={isAdmin:isAdmin,requireAdmin:requireAdmin,getData:getData,saveData:saveData,showToast:showToast,logActivity:logActivity,renderProjectDetail:renderProjectDetail,getCurrentProject:getCurrentProject,setTab:function(t){currentTab=t;},getUser:function(){return currentUser;},filterPayments:filterAndSortPayments,reportPdf:renderReportHtmlToPdf,notifyAdmin:notifyAdminClientQuestion,getBudgetItems:getBudgetItems,refreshBudgetItems:refreshBudgetItems,getFinishSelectionsForProject:getFinishSelectionsForProject,refreshFinishSelectionsCache:refreshFinishSelectionsCache,supabase:supabase,vatRate:BUDGET_VAT_RATE,paymentNet:paymentNetAmount,paymentApproved:paymentIsApproved,uploadReceipt:uploadReceiptChecked,receiptAccept:RECEIPT_ACCEPT};
+window.__app={isAdmin:isAdmin,requireAdmin:requireAdmin,getData:getData,saveData:saveData,showToast:showToast,logActivity:logActivity,renderProjectDetail:renderProjectDetail,getCurrentProject:getCurrentProject,setTab:function(t){currentTab=t;},getUser:function(){return currentUser;},filterPayments:filterAndSortPayments,reportPdf:renderReportHtmlToPdf,pdfLibs:loadJsPdfLib,deliverPdf:deliverPdfBlob,notifyAdmin:notifyAdminClientQuestion,getBudgetItems:getBudgetItems,refreshBudgetItems:refreshBudgetItems,getFinishSelectionsForProject:getFinishSelectionsForProject,refreshFinishSelectionsCache:refreshFinishSelectionsCache,supabase:supabase,vatRate:BUDGET_VAT_RATE,paymentNet:paymentNetAmount,paymentApproved:paymentIsApproved,uploadReceipt:uploadReceiptChecked,receiptAccept:RECEIPT_ACCEPT};
 window.addEventListener('resize',function(){
   if(window.innerWidth>=1181)closeMobileSidebar();
   if(finCharts.pie)finCharts.pie.resize();
