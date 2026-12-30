@@ -101,14 +101,27 @@ function findChanges(t){
 function parse(text,day,items){
   var pw=words(pname()+' '+(project().clientName||'')),res=[],now=Date.now();
   split(text,pw).forEach(function(seg,n){
-    var t=strip(seg,pw).replace(/^ו(?=צריך|אצל|גם)/,'').replace(/^היום\s+(?=.*[א-ת])/,'');
+    var t=strip(seg,pw).replace(/^ו(?=צריך|אצל|גם)/,'').replace(/^היום\s+(?=.*[א-ת])/,'').replace(/^(?:אבל\s+)?לא\s+(?:הכנסת|רשמת|כתבת|ציינת|עדכנת|הוספת)\s+ש(?=[א-ת]{2})/,'');
     if(!clean(t))return;
-    var s=status(t),it={id:uid()+n,project:pid,text:t,status:s||'open',day:day,doneDay:s==='done'?day:'',at:now+n,ask:[]};
+    var told=toldContractors(t)&&suppliers().length;
+    if(told)t='הכנסנו קבלנים לפרויקט: '+suppliers().map(function(x){return x.name;}).join(', ');
+    var s=told?'done':status(t),it={id:uid()+n,project:pid,text:t,status:s||'open',day:day,doneDay:s==='done'?day:'',at:now+n,ask:[]};
     if(!s)it.ask.push('stat');
-    if(s==='done'){var m=similar(t,items);if(m)it.ask.push('same:'+m.id);}
+    if(told)it.sup=1;
+    else if(s==='done'){var m=similar(t,items);if(m)it.ask.push('same:'+m.id);}
     res.push(it);
   });
   return res;
+}
+
+// ---------- the project's own contractors list (button "ספקים"): read live, whenever it was filled ----------
+var CONTR=/(^|[\s,])[ושהבל]{0,2}(קבלנים|קלבנים|ספקים|קבלני)(?=$|[\s,.!?:])/;
+function suppliers(){return (project().suppliers||[]).filter(function(s){return s&&s.name;});}
+// "we entered contractors into the project": about the list, not a contractor who came to the site and not something still to do
+function toldContractors(t){return CONTR.test(t)&&/(^|\s)[וש]?(הכנסנו|הכנסתי|הוספנו|הוספתי|רשמנו|רשמתי|הוכנסו|נוספו)(?=\s|$)/.test(t)&&!/צריך|צריכים|מחר|לאתר|לשטח|לעבודה/.test(t);}
+function supLines(){
+  var l=suppliers();if(!l.length)return ['עדיין לא רשומים קבלנים בפרויקט'];
+  return [l.length===1?'בפרויקט רשום קבלן אחד':'בפרויקט רשומים '+l.length+' קבלנים'].concat(l.map(function(s){var m=String(s.id||'').match(/^sup(\d{13})/);return s.name+(s.field?', '+s.field:'')+(m?' (נרשם ב־'+dm(iso(new Date(+m[1])))+')':'');}));
 }
 
 // ---------- what changed in the project: the admin activity log, never copied ----------
@@ -236,7 +249,7 @@ function msgHtml(n){
     return h+(l.length?'<p>'+(l.length===1?'מצאתי דבר אחד:':'מצאתי '+l.length+' דברים:')+'</p>'+l.map(function(i){return lineHtml(i,true);}).join('')+ch:'<p>לא מצאתי על זה כלום במה שנכתב לי.</p>')+'</div>';}
   var m=D.items.filter(function(i){return i.note===n.id;}).sort(by),q=m.filter(function(i){return (i.ask||[]).length;});
   // a question that is still open shows its line only inside the question
-  return h+(m.length?'<p>רשמתי.</p>'+m.map(function(i){return (i.ask||[]).indexOf('stat')>=0?'':lineHtml(i);}).join('')+q.map(askHtml).join(''):'<p>שמור אצלי.</p>')+'</div>';
+  return h+(m.length?'<p>רשמתי.</p>'+m.map(function(i){return (i.ask||[]).indexOf('stat')>=0?'':lineHtml(i);}).join('')+(n.sup||[]).map(function(x,k){return k?'<div class="sd-ln">'+esc(x)+'</div>':'<p style="margin-top:8px"><b>'+esc(x)+'</b></p>';}).join('')+q.map(askHtml).join(''):'<p>שמור אצלי.</p>')+'</div>';
 }
 function sumHtml(){
   if(new Date().getDay()<4||Date.now()<dueAt(sunday(today())))return '';
@@ -454,8 +467,13 @@ async function onClick(e){
     b.disabled=true;
     var good=await change(function(c){
       var n={id:uid(),project:pid,text:t.slice(0,6000),day:today(),at:Date.now()};
-      if(isQuestion(t)){n.q=1;n.found=search(t,c.items);if(/תשלו|שולם|שילמ|שילם/.test(t))n.pays=payLines();else n.ch=findChanges(t);}
-      else c.items=c.items.concat(parse(t,n.day,c.items).map(function(i){i.note=n.id;return i;}));
+      if(isQuestion(t)){n.q=1;n.found=search(t,c.items);if(/תשלו|שולם|שילמ|שילם/.test(t))n.pays=payLines();else if(CONTR.test(t)&&!/צריך|חסר|פתוח|להזמין/.test(t))n.pays=supLines();else n.ch=findChanges(t);}
+      else{
+        var add=parse(t,n.day,c.items).map(function(i){i.note=n.id;return i;});
+        // the list is written once: a newer line about it takes the place of the older one
+        if(add.some(function(i){return i.sup;})){n.sup=supLines();c.items=c.items.filter(function(i){return i.project!==pid||!(i.sup||toldContractors(i.text));});}
+        c.items=c.items.concat(add);
+      }
       c.notes.push(n);
     });
     if(good){draft='';document.getElementById('sd-box').value='';toEnd=true;}
